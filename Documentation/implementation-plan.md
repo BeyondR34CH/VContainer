@@ -35,7 +35,7 @@
 
 ### W2 执行记录（2026-12-08）
 
-- 分支：`codex/vcontainer-w2-scope-ownership`，基于 W1 已合入的 `809ea1d`；实现与回归完成后提交 PR，等待维护者验收。
+- 分支：`codex/vcontainer-w2-scope-ownership`，基于 W1 已合入的 `809ea1d`；实现与回归已完成，[PR #2](https://github.com/BeyondR34CH/VContainer/pull/2) 等待维护者验收，CI 结果随 PR 记录。
 - 纯 C# 与 Unity 域统一按容器关系管理子域；成功构建后登记，提前释放后解除登记，父域按兄弟逆创建顺序递归清理。子域回调重入父域释放时，父域资源等待当前子域清理完成。
 - 构建中父域释放时，候选子域不能成功发布，并回滚其资源与后代；既有 LifetimeScope 的失败构建保留 GameObject 以便重试。未改动 CreateChild 通过 Awake 触发构建时的 Unity 异常传播行为。
 - .NET：新增 10 项行为回归，完整测试 119 项通过；首批 7 项在修改前失败，另覆盖并发子域构建的完整登记。
