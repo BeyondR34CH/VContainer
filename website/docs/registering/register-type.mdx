@@ -167,7 +167,7 @@ builder.RegisterInstance(obj);
 ```
 
 :::note
-`RegisterIntance` always has a `Singleton` lifetime, so it has no arguments.
+`RegisterInstance` always has a `Singleton` lifetime. Its ownership option controls disposal, not instance creation.
 :::
 
 It can resolve like this:
@@ -180,16 +180,26 @@ class ClassA
 ```
 
 :::note
-Instances registered with RegisterInstance are not managed by the container.
+By default, `RegisterInstance` borrows the instance from its caller.
 
 - Dispose will not be executed automatically.
 - Method Injection will not be executed automatically
 
-If you want the container to manage the created instances, consider using the following instead
-
-- [Register(_ => instance, ...)](./register-using-delegate)
-- [RegisterComponent(...)](./register-monobehaviour)
 :::
+
+To transfer disposal responsibility for an existing `IDisposable`, explicitly select container ownership:
+
+```csharp
+builder.RegisterInstance(obj, InstanceOwnership.Container);
+```
+
+Ownership starts when `Build` begins. If building fails, the build disposes the owned instance; otherwise the container disposes it, even if nothing ever resolves it. If `Build` is never called, the caller still owns the instance. Ownership does not enable automatic method injection.
+
+An owning registration can be consumed by only one build. Reusing it causes the new build to fail without disposing the previous owner's instance. Other fresh owning registrations in that failed build are still acquired and disposed, regardless of registration order. The caller must not independently register the same owned instance into multiple containers.
+
+Multiple service aliases within one container share the same disposal responsibility and dispose the object once. Use `InstanceOwnership.External` to explicitly retain the default borrowed behavior.
+
+A factory registered with [Register(...)](./register-using-delegate) remains lazy. An unused factory is not invoked just to obtain something to dispose. Use owning instance registration when the object already exists and must be disposed even without resolution.
 
 ## Register instance as interface
 

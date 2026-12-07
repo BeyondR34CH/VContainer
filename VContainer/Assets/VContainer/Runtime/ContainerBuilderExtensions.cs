@@ -72,6 +72,21 @@ namespace VContainer
             => builder.Register(new InstanceRegistrationBuilder(instance)).As(typeof(TInterface));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static RegistrationBuilder RegisterInstance<TInterface>(
+            this IContainerBuilder builder,
+            TInterface instance,
+            InstanceOwnership ownership)
+            => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(typeof(TInterface));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static RegistrationBuilder RegisterInstance(
+            this IContainerBuilder builder,
+            object instance,
+            Type implementationType,
+            InstanceOwnership ownership)
+            => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(implementationType);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static RegistrationBuilder RegisterInstance<TInterface1, TInterface2>(
             this IContainerBuilder builder,
             TInterface1 instance)

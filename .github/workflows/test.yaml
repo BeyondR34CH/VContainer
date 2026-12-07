@@ -4,9 +4,11 @@ on:
   push:
     branches:
     - "master"
+    - "beyondr34ch"
   pull_request:
     branches:
     - "master"
+    - "beyondr34ch"
 
 jobs:
   test-dotnet:
@@ -23,6 +25,8 @@ jobs:
       - run: dotnet test -c Debug ./tests/VContainer.StandaloneTests
 
   test-unity:
+    # The fork's Unity 6 matrix is introduced with the toolchain work package.
+    if: github.ref == 'refs/heads/master' || github.base_ref == 'master'
     runs-on: ubuntu-latest
     strategy:
       matrix:
