@@ -28,10 +28,10 @@
 
 ### W1 执行记录（2026-12-08）
 
-- 分支：`codex/vcontainer-w1-lifecycle`；实现与本地验证完成，PR 待创建，评审与 squash merge 尚未完成。
+- 分支：`codex/vcontainer-w1-lifecycle`；实现与本地验证完成，已提交 [PR #1](https://github.com/BeyondR34CH/VContainer/pull/1)，远端检查、评审与 squash merge 尚未完成。
 - .NET：原有 84 项通过；首批 6 个新增回归在修改前失败；最终完整测试 104 项通过。
 - Unity：隔离的 Unity 6000.0.76f1 工程原样运行本仓测试并引用本仓包，Play Mode 169 项通过、0 失败、1 项上游既有忽略；包括新增的 5 个 Unity 生命周期用例。可选 UniTask/ECS 集成与 Player 构建不属于本轮验证结果。
-- CI：为面向 `beyondr34ch` 的 PR 启用 .NET 检查；原有旧版 Unity 矩阵仅用于 `master`，Unity 6 矩阵在 W5 落实。
+- CI：已配置面向 `beyondr34ch` 的 .NET PR 检查，目前尚未产生远端运行记录，需要核对仓库 Actions 启用状态；原有旧版 Unity 矩阵仅用于 `master`，Unity 6 矩阵在 W5 落实。
 
 ## W1：构建、释放与托管实例
 
