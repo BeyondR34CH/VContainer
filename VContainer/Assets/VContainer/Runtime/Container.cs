@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using VContainer.Diagnostics;
 using VContainer.Internal;
 
@@ -59,6 +60,7 @@ namespace VContainer
     interface IContainerLifecycle
     {
         void ThrowIfDisposed();
+        void RegisterDisposedCallback(Action callback);
     }
 
     public sealed class ScopedContainer : IScopedObjectResolver, IContainerLifecycle
@@ -73,6 +75,13 @@ namespace VContainer
         readonly CompositeDisposable disposables;
         readonly bool sharesRootDisposables;
         readonly Func<Registration, Lazy<object>> createInstance;
+        readonly LinkedList<ScopedContainer> children = new LinkedList<ScopedContainer>();
+        LinkedListNode<ScopedContainer> parentNode;
+        bool disposing;
+        Action clearRoot;
+        Action onDisposed;
+        Action resumeParentDispose;
+        List<Exception> disposalExceptions;
 
         internal ScopedContainer(
             Registry registry,
@@ -147,7 +156,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public IScopedObjectResolver CreateScope(Action<IContainerBuilder> installation = null)
         {
-            disposables.ThrowIfDisposed();
+            ThrowIfInactive();
             var containerBuilder = new ScopedContainerBuilder(Root, this)
             {
                 ApplicationOrigin = ApplicationOrigin
@@ -180,17 +189,119 @@ namespace VContainer
             }
             else
             {
-                disposables.Dispose(Clear);
+                DisposeCore();
             }
         }
 
-        internal void Clear()
+        internal void AttachToParent()
+        {
+            ThrowIfInactive();
+            var parent = (ScopedContainer)Parent;
+            parent.ThrowIfInactive();
+            // Child builds may finish concurrently; disposal is coordinated by the caller.
+            lock (parent.children)
+            {
+                parentNode = parent.children.AddLast(this);
+            }
+        }
+
+        internal void ThrowIfInactive()
+        {
+            if (disposing)
+            {
+                throw new ObjectDisposedException(nameof(IObjectResolver));
+            }
+        }
+
+        internal void DisposeCore(Action clearRoot = null)
+        {
+            if (disposing)
+            {
+                return;
+            }
+            disposing = true;
+            this.clearRoot = clearRoot;
+            DisposeChildren();
+        }
+
+        void DisposeChildren()
+        {
+            while (children.Last != null)
+            {
+                var child = children.Last.Value;
+                if (child.disposing)
+                {
+                    // A child callback can dispose its parent. Finish that child first.
+                    child.resumeParentDispose = DisposeChildren;
+                    return;
+                }
+                try
+                {
+                    child.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    AddDisposalException(exception);
+                }
+            }
+
+            try
+            {
+                disposables.Dispose(FinishDispose);
+            }
+            catch (Exception exception)
+            {
+                AddDisposalException(exception);
+            }
+
+            var exceptions = disposalExceptions;
+            disposalExceptions = null;
+            if (exceptions?.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            }
+            if (exceptions != null)
+            {
+                throw new AggregateException(exceptions);
+            }
+        }
+
+        void FinishDispose()
         {
             sharedInstances.Clear();
             Diagnostics?.Clear();
+            clearRoot?.Invoke();
+            clearRoot = null;
+            if (parentNode != null)
+            {
+                parentNode.List.Remove(parentNode);
+                parentNode = null;
+            }
+            try
+            {
+                onDisposed?.Invoke();
+            }
+            finally
+            {
+                onDisposed = null;
+                var continuation = resumeParentDispose;
+                resumeParentDispose = null;
+                continuation?.Invoke();
+            }
         }
 
-        void IContainerLifecycle.ThrowIfDisposed() => disposables.ThrowIfDisposed();
+        void AddDisposalException(Exception exception)
+        {
+            if (disposalExceptions == null)
+            {
+                disposalExceptions = new List<Exception>();
+            }
+            disposalExceptions.Add(exception);
+        }
+
+        void IContainerLifecycle.ThrowIfDisposed() => ThrowIfInactive();
+
+        void IContainerLifecycle.RegisterDisposedCallback(Action callback) => onDisposed += callback;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         object ResolveCore(Registration registration)
@@ -337,15 +448,17 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
-            disposables.Dispose(() =>
+            rootScope.DisposeCore(() =>
             {
-                rootScope.Clear();
                 sharedInstances.Clear();
                 Diagnostics?.Clear();
             });
         }
 
-        void IContainerLifecycle.ThrowIfDisposed() => disposables.ThrowIfDisposed();
+        void IContainerLifecycle.ThrowIfDisposed() => rootScope.ThrowIfInactive();
+
+        void IContainerLifecycle.RegisterDisposedCallback(Action callback)
+            => ((IContainerLifecycle)rootScope).RegisterDisposedCallback(callback);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         object ResolveCore(Registration registration)

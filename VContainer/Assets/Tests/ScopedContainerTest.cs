@@ -183,10 +183,12 @@ namespace VContainer.Tests
             }
 
             childSingletonDisposable = childContainer.Resolve<DisposableServiceB>();
+            grandChildSingletonDisposable = grandChildContainer.Resolve<DisposableServiceB>();
             childContainer.Dispose();
             Assert.That(childSingletonDisposable.Disposed, Is.True);
+            Assert.That(grandChildSingletonDisposable.Disposed, Is.True);
+            Assert.Throws<System.ObjectDisposedException>(() => grandChildContainer.Resolve<DisposableServiceB>());
 
-            grandChildSingletonDisposable = grandChildContainer.Resolve<DisposableServiceB>();
             grandChildContainer.Dispose();
             Assert.That(grandChildSingletonDisposable.Disposed, Is.True);
         }
