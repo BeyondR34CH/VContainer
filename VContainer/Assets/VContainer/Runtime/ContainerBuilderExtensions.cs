@@ -71,6 +71,26 @@ namespace VContainer
             TInterface instance)
             => builder.Register(new InstanceRegistrationBuilder(instance)).As(typeof(TInterface));
 
+        /// <summary>Registers an existing instance with an explicit disposal owner.</summary>
+        /// <remarks>
+        /// Container ownership starts when Build begins, before registration validation or callbacks.
+        /// The build disposes owned instances on failure; a successful container disposes them even
+        /// without Resolve. The caller retains ownership if Build is never called.
+        /// </remarks>
+        public static RegistrationBuilder RegisterInstance<TInterface>(
+            this IContainerBuilder builder,
+            TInterface instance,
+            InstanceOwnership ownership)
+            => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(typeof(TInterface));
+
+        /// <inheritdoc cref="RegisterInstance{TInterface}(IContainerBuilder, TInterface, InstanceOwnership)"/>
+        public static RegistrationBuilder RegisterInstance(
+            this IContainerBuilder builder,
+            object instance,
+            Type implementationType,
+            InstanceOwnership ownership)
+            => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(implementationType);
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static RegistrationBuilder RegisterInstance<TInterface1, TInterface2>(
             this IContainerBuilder builder,

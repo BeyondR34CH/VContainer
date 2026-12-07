@@ -32,15 +32,9 @@ namespace VContainer
             this.parent = parent;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public IScopedObjectResolver BuildScope()
-        {
-            var registry = BuildRegistry();
-            var container = new ScopedContainer(registry, root, parent, ApplicationOrigin);
-            container.Diagnostics = Diagnostics;
-            EmitCallbacks(container);
-            return container;
-        }
+            => BuildContainer((registry, ownedInstances) =>
+                new ScopedContainer(registry, root, parent, ApplicationOrigin, ownedInstances: ownedInstances));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override IObjectResolver Build() => BuildScope();
@@ -125,14 +119,68 @@ namespace VContainer
             return false;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public virtual IObjectResolver Build()
+            => BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
+
+        internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer)
+            where T : IObjectResolver, IContainerLifecycle
         {
-            var registry = BuildRegistry();
-            var container = new Container(registry, ApplicationOrigin);
-            container.Diagnostics = Diagnostics;
-            EmitCallbacks(container);
-            return container;
+            var ownedInstances = new List<IDisposable>();
+            T container = default;
+            try
+            {
+                TakeOwnership(ownedInstances);
+                container = createContainer(BuildRegistry(), ownedInstances);
+                container.Diagnostics = Diagnostics;
+                EmitCallbacks(container);
+                // A build callback may dispose the candidate, but Build must not publish it.
+                container.ThrowIfDisposed();
+                return container;
+            }
+            catch (Exception buildException)
+            {
+                try
+                {
+                    if (container != null) container.Dispose();
+                    else
+                    {
+                        var rollback = new CompositeDisposable();
+                        foreach (var instance in ownedInstances) rollback.Add(instance);
+                        rollback.Dispose();
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    throw new AggregateException(buildException, cleanupException);
+                }
+                finally { Diagnostics?.Clear(); }
+                throw;
+            }
+        }
+
+        void TakeOwnership(List<IDisposable> ownedInstances)
+        {
+            var visited = new HashSet<RegistrationBuilder>();
+            List<Exception> exceptions = null;
+            foreach (var registration in registrationBuilders)
+            {
+                if (!(registration is InstanceRegistrationBuilder instanceRegistration) || !visited.Add(registration))
+                    continue;
+
+                try
+                {
+                    var instance = instanceRegistration.TakeOwnership();
+                    if (instance != null) ownedInstances.Add(instance);
+                }
+                catch (InvalidOperationException exception)
+                {
+                    // An invalid reused registration must not leave later fresh instances unowned.
+                    if (exceptions == null) exceptions = new List<Exception>();
+                    exceptions.Add(exception);
+                }
+            }
+            if (exceptions?.Count == 1) throw exceptions[0];
+            if (exceptions != null) throw new AggregateException(exceptions);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

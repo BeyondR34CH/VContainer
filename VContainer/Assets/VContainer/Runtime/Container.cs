@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using VContainer.Diagnostics;
 using VContainer.Internal;
@@ -55,7 +56,12 @@ namespace VContainer
         Scoped
     }
 
-    public sealed class ScopedContainer : IScopedObjectResolver
+    interface IContainerLifecycle
+    {
+        void ThrowIfDisposed();
+    }
+
+    public sealed class ScopedContainer : IScopedObjectResolver, IContainerLifecycle
     {
         public IObjectResolver Root { get; }
         public IScopedObjectResolver Parent { get; }
@@ -64,28 +70,42 @@ namespace VContainer
 
         readonly Registry registry;
         readonly ConcurrentDictionary<Registration, Lazy<object>> sharedInstances = new ConcurrentDictionary<Registration, Lazy<object>>();
-        readonly CompositeDisposable disposables = new CompositeDisposable();
+        readonly CompositeDisposable disposables;
+        readonly bool sharesRootDisposables;
         readonly Func<Registration, Lazy<object>> createInstance;
 
         internal ScopedContainer(
             Registry registry,
             IObjectResolver root,
             IScopedObjectResolver parent = null,
-            object applicationOrigin = null)
+            object applicationOrigin = null,
+            CompositeDisposable disposables = null,
+            IReadOnlyList<IDisposable> ownedInstances = null)
         {
             Root = root;
             Parent = parent;
             ApplicationOrigin = applicationOrigin;
             this.registry = registry;
+            sharesRootDisposables = disposables != null;
+            this.disposables = disposables ?? new CompositeDisposable();
+            if (ownedInstances != null)
+                foreach (var instance in ownedInstances) this.disposables.Add(instance);
             createInstance = registration =>
             {
-                return new Lazy<object>(() => registration.SpawnInstance(this));
+                return new Lazy<object>(() =>
+                {
+                    var instance = registration.SpawnInstance(this);
+                    if (instance is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
+                        this.disposables.Add(disposable);
+                    return instance;
+                });
             };
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public object Resolve(Type type, object key = null)
         {
+            disposables.ThrowIfDisposed();
             if (TryFindRegistration(type, key, out var registration))
             {
                 return Resolve(registration);
@@ -95,6 +115,7 @@ namespace VContainer
 
         public bool TryResolve(Type type, out object resolved, object key = null)
         {
+            disposables.ThrowIfDisposed();
             if (TryFindRegistration(type, key, out var registration))
             {
                 resolved = Resolve(registration);
@@ -108,6 +129,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public object Resolve(Registration registration)
         {
+            disposables.ThrowIfDisposed();
             if (Diagnostics != null)
             {
                 return Diagnostics.TraceResolve(registration, ResolveCore);
@@ -118,6 +140,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public IScopedObjectResolver CreateScope(Action<IContainerBuilder> installation = null)
         {
+            disposables.ThrowIfDisposed();
             var containerBuilder = new ScopedContainerBuilder(Root, this)
             {
                 ApplicationOrigin = ApplicationOrigin
@@ -129,24 +152,32 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Inject(object instance)
         {
+            disposables.ThrowIfDisposed();
             var injector = InjectorCache.GetOrBuild(instance.GetType());
             injector.Inject(instance, this, null);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetRegistration(Type type, out Registration registration, object key = null)
-            => registry.TryGet(type, key, out registration);
+        {
+            disposables.ThrowIfDisposed();
+            return registry.TryGet(type, key, out registration);
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
-            if (Diagnostics != null)
-            {
-                Diagnostics.Clear();
-            }
-            disposables.Dispose();
-            sharedInstances.Clear();
+            if (sharesRootDisposables) Root.Dispose();
+            else disposables.Dispose(Clear);
         }
+
+        internal void Clear()
+        {
+            sharedInstances.Clear();
+            Diagnostics?.Clear();
+        }
+
+        void IContainerLifecycle.ThrowIfDisposed() => disposables.ThrowIfDisposed();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         object ResolveCore(Registration registration)
@@ -174,13 +205,7 @@ namespace VContainer
         object CreateTrackedInstance(Registration registration)
         {
             var lazy = sharedInstances.GetOrAdd(registration, createInstance);
-            var created = lazy.IsValueCreated;
-            var instance = lazy.Value;
-            if (!created && instance is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
-            {
-                disposables.Add(disposable);
-            }
-            return instance;
+            return lazy.Value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -201,25 +226,34 @@ namespace VContainer
         }
     }
 
-    public sealed class Container : IObjectResolver
+    public sealed class Container : IObjectResolver, IContainerLifecycle
     {
         public object ApplicationOrigin { get; }
         public DiagnosticsCollector Diagnostics { get; set; }
 
         readonly Registry registry;
-        readonly IScopedObjectResolver rootScope;
+        readonly ScopedContainer rootScope;
         readonly ConcurrentDictionary<Registration, Lazy<object>> sharedInstances = new ConcurrentDictionary<Registration, Lazy<object>>();
         readonly CompositeDisposable disposables = new CompositeDisposable();
         readonly Func<Registration, Lazy<object>> createInstance;
 
-        internal Container(Registry registry, object applicationOrigin = null)
+        internal Container(Registry registry, object applicationOrigin = null, IReadOnlyList<IDisposable> ownedInstances = null)
         {
             this.registry = registry;
-            rootScope = new ScopedContainer(registry, this, applicationOrigin: applicationOrigin);
+            // Scoped and singleton registrations in the root have one disposal owner.
+            rootScope = new ScopedContainer(registry, this, applicationOrigin: applicationOrigin, disposables: disposables);
+            if (ownedInstances != null)
+                foreach (var instance in ownedInstances) disposables.Add(instance);
 
             createInstance = registration =>
             {
-                return new Lazy<object>(() => registration.SpawnInstance(this));
+                return new Lazy<object>(() =>
+                {
+                    var instance = registration.SpawnInstance(this);
+                    if (instance is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
+                        disposables.Add(disposable);
+                    return instance;
+                });
             };
 
             ApplicationOrigin = applicationOrigin;
@@ -228,6 +262,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public object Resolve(Type type, object key = null)
         {
+            disposables.ThrowIfDisposed();
             if (TryGetRegistration(type, out var registration, key))
             {
                 return Resolve(registration);
@@ -238,6 +273,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryResolve(Type type, out object resolved, object key = null)
         {
+            disposables.ThrowIfDisposed();
             if (TryGetRegistration(type, out var registration, key))
             {
                 resolved = Resolve(registration);
@@ -251,6 +287,7 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public object Resolve(Registration registration)
         {
+            disposables.ThrowIfDisposed();
             if (Diagnostics != null)
             {
                 return Diagnostics.TraceResolve(registration, ResolveCore);
@@ -265,25 +302,30 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Inject(object instance)
         {
+            disposables.ThrowIfDisposed();
             var injector = InjectorCache.GetOrBuild(instance.GetType());
             injector.Inject(instance, this, null);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetRegistration(Type type, out Registration registration, object key = null)
-            => registry.TryGet(type, key, out registration);
+        {
+            disposables.ThrowIfDisposed();
+            return registry.TryGet(type, key, out registration);
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
-            if (Diagnostics != null)
+            disposables.Dispose(() =>
             {
-                Diagnostics.Clear();
-            }
-            rootScope.Dispose();
-            disposables.Dispose();
-            sharedInstances.Clear();
+                rootScope.Clear();
+                sharedInstances.Clear();
+                Diagnostics?.Clear();
+            });
         }
+
+        void IContainerLifecycle.ThrowIfDisposed() => disposables.ThrowIfDisposed();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         object ResolveCore(Registration registration)
@@ -292,10 +334,6 @@ namespace VContainer
             {
                 case Lifetime.Singleton:
                     var singleton = sharedInstances.GetOrAdd(registration, createInstance);
-                    if (!singleton.IsValueCreated && singleton.Value is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
-                    {
-                        disposables.Add(disposable);
-                    }
                     return singleton.Value;
 
                 case Lifetime.Scoped:

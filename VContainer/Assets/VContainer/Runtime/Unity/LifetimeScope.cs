@@ -58,6 +58,9 @@ namespace VContainer.Unity
         protected List<GameObject> autoInjectGameObjects;
 
         string scopeName;
+        bool building;
+        bool disposing;
+        bool disposedDuringBuild;
 
         static readonly Stack<LifetimeScope> GlobalOverrideParents = new Stack<LifetimeScope>();
         static readonly Stack<IInstaller> GlobalExtraInstallers = new Stack<IInstaller>();
@@ -168,32 +171,66 @@ namespace VContainer.Unity
 
         public void Dispose()
         {
-            DisposeCore();
-            if (this != null)
+            try { DisposeCore(); }
+            finally
             {
-                if (Application.isPlaying)
+                if (this != null)
                 {
-                    Destroy(gameObject);
-                }
-                else
-                {
-                    DestroyImmediate(gameObject);
+                    if (Application.isPlaying)
+                    {
+                        Destroy(gameObject);
+                    }
+                    else
+                    {
+                        DestroyImmediate(gameObject);
+                    }
                 }
             }
         }
 
         public void DisposeCore()
         {
-            Container?.Dispose();
-            Container = null;
-            CancelAwake(this);
-            if (VContainerSettings.DiagnosticsEnabled)
+            if (building) disposedDuringBuild = true;
+            if (disposing) return;
+            disposing = true;
+            try { Container?.Dispose(); }
+            finally
             {
-                DiagnositcsContext.RemoveCollector(scopeName);
+                Container = null;
+                CancelAwake(this);
+                if (VContainerSettings.DiagnosticsEnabled && !string.IsNullOrEmpty(scopeName))
+                {
+                    DiagnositcsContext.RemoveCollector(scopeName);
+                }
+                disposing = false;
             }
         }
 
         public void Build()
+        {
+            if (building || disposing || Container != null)
+                throw new InvalidOperationException("A LifetimeScope cannot be built while building, disposing, or already built.");
+            building = true;
+            disposedDuringBuild = false;
+            try
+            {
+                BuildCore();
+                if (disposedDuringBuild)
+                    throw new ObjectDisposedException(nameof(LifetimeScope));
+            }
+            catch (Exception buildException)
+            {
+                try { DisposeCore(); }
+                catch (Exception cleanupException)
+                {
+                    throw new AggregateException(buildException, cleanupException);
+                }
+                throw;
+            }
+            finally { building = false; }
+        }
+
+        void BuildCore()
         {
             if (Parent == null)
                 Parent = GetRuntimeParent();
@@ -232,6 +269,8 @@ namespace VContainer.Unity
 
         void SetContainer(IObjectResolver container)
         {
+            if (disposedDuringBuild)
+                throw new ObjectDisposedException(nameof(LifetimeScope));
             Container = container;
             AutoInjectAll();
         }

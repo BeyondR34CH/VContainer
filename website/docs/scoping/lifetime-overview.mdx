@@ -33,3 +33,13 @@ it has following behaviours:
 If the scene is alive and only `LifetimeScope` is destroyed, MonoBehaviours registered as `Lifetime.Scoped` are not automatically destroyed.
 If you want to destroy with `LifetimeScope`, make it a child transform of `LifetimeScope` or consider implement IDisposable.
 :::
+
+## Build failure and disposal
+
+If registration validation or a build callback fails, construction releases resources already owned by that build. A cleanup failure is reported together with the original build failure. Arbitrary side effects in user callbacks cannot be undone automatically.
+
+Disposal attempts every owned resource and every dispose callback, even when one fails. A single cleanup failure is rethrown; multiple failures are reported in an `AggregateException`. Repeated or reentrant disposal does not dispose the same resource again. A `LifetimeScope` still clears its container reference and destroys its GameObject if cleanup throws.
+
+Dispose callbacks may resolve dependencies while the container is being disposed; resources created by those resolutions are included in cleanup. After disposal completes, resolving, injecting, inspecting registrations, and creating scopes throw `ObjectDisposedException`. Concurrent first resolutions remain supported; callers must coordinate disposal with ongoing use rather than resolving and disposing the same container concurrently.
+
+A successful `Build` does not return an already disposed container. A built `LifetimeScope` cannot be built again until its existing container has been disposed. Failed builds clear any candidate container reference so that the scope can be retried with fresh owned resources.
