@@ -89,14 +89,21 @@ namespace VContainer
             sharesRootDisposables = disposables != null;
             this.disposables = disposables ?? new CompositeDisposable();
             if (ownedInstances != null)
-                foreach (var instance in ownedInstances) this.disposables.Add(instance);
+            {
+                foreach (var instance in ownedInstances)
+                {
+                    this.disposables.Add(instance);
+                }
+            }
             createInstance = registration =>
             {
                 return new Lazy<object>(() =>
                 {
                     var instance = registration.SpawnInstance(this);
                     if (instance is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
+                    {
                         this.disposables.Add(disposable);
+                    }
                     return instance;
                 });
             };
@@ -167,8 +174,14 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
-            if (sharesRootDisposables) Root.Dispose();
-            else disposables.Dispose(Clear);
+            if (sharesRootDisposables)
+            {
+                Root.Dispose();
+            }
+            else
+            {
+                disposables.Dispose(Clear);
+            }
         }
 
         internal void Clear()
@@ -243,7 +256,12 @@ namespace VContainer
             // Scoped and singleton registrations in the root have one disposal owner.
             rootScope = new ScopedContainer(registry, this, applicationOrigin: applicationOrigin, disposables: disposables);
             if (ownedInstances != null)
-                foreach (var instance in ownedInstances) disposables.Add(instance);
+            {
+                foreach (var instance in ownedInstances)
+                {
+                    disposables.Add(instance);
+                }
+            }
 
             createInstance = registration =>
             {
@@ -251,7 +269,9 @@ namespace VContainer
                 {
                     var instance = registration.SpawnInstance(this);
                     if (instance is IDisposable disposable && !(registration.Provider is ExistingInstanceProvider))
+                    {
                         disposables.Add(disposable);
+                    }
                     return instance;
                 });
             };

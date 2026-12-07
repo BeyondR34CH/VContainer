@@ -15,7 +15,9 @@ namespace VContainer.Internal
         public void ThrowIfDisposed()
         {
             if (Volatile.Read(ref state) == 2)
+            {
                 throw new ObjectDisposedException(nameof(IObjectResolver));
+            }
         }
 
         public void Dispose() => Dispose(null);
@@ -24,7 +26,10 @@ namespace VContainer.Internal
         {
             lock (disposables)
             {
-                if (state != 0) return;
+                if (state != 0)
+                {
+                    return;
+                }
                 state = 1;
             }
 
@@ -44,26 +49,44 @@ namespace VContainer.Internal
                         }
                         disposable = disposables.Pop();
                     }
-                    try { disposable.Dispose(); }
+                    try
+                    {
+                        disposable.Dispose();
+                    }
                     catch (Exception exception)
                     {
-                        if (exceptions == null) exceptions = new List<Exception>();
+                        if (exceptions == null)
+                        {
+                            exceptions = new List<Exception>();
+                        }
                         exceptions.Add(exception);
                     }
                 }
             }
             finally
             {
-                try { onDisposed?.Invoke(); }
+                try
+                {
+                    onDisposed?.Invoke();
+                }
                 catch (Exception exception)
                 {
-                    if (exceptions == null) exceptions = new List<Exception>();
+                    if (exceptions == null)
+                    {
+                        exceptions = new List<Exception>();
+                    }
                     exceptions.Add(exception);
                 }
             }
 
-            if (exceptions?.Count == 1) ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
-            if (exceptions != null) throw new AggregateException(exceptions);
+            if (exceptions?.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            }
+            if (exceptions != null)
+            {
+                throw new AggregateException(exceptions);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -73,7 +96,10 @@ namespace VContainer.Internal
             {
                 if (state != 2)
                 {
-                    if (tracked.Add(disposable)) disposables.Push(disposable);
+                    if (tracked.Add(disposable))
+                    {
+                        disposables.Push(disposable);
+                    }
                     return;
                 }
             }

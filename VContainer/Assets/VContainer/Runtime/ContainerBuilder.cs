@@ -141,11 +141,17 @@ namespace VContainer
             {
                 try
                 {
-                    if (container != null) container.Dispose();
+                    if (container != null)
+                    {
+                        container.Dispose();
+                    }
                     else
                     {
                         var rollback = new CompositeDisposable();
-                        foreach (var instance in ownedInstances) rollback.Add(instance);
+                        foreach (var instance in ownedInstances)
+                        {
+                            rollback.Add(instance);
+                        }
                         rollback.Dispose();
                     }
                 }
@@ -153,7 +159,10 @@ namespace VContainer
                 {
                     throw new AggregateException(buildException, cleanupException);
                 }
-                finally { Diagnostics?.Clear(); }
+                finally
+                {
+                    Diagnostics?.Clear();
+                }
                 throw;
             }
         }
@@ -165,22 +174,36 @@ namespace VContainer
             foreach (var registration in registrationBuilders)
             {
                 if (!(registration is InstanceRegistrationBuilder instanceRegistration) || !visited.Add(registration))
+                {
                     continue;
+                }
 
                 try
                 {
                     var instance = instanceRegistration.TakeOwnership();
-                    if (instance != null) ownedInstances.Add(instance);
+                    if (instance != null)
+                    {
+                        ownedInstances.Add(instance);
+                    }
                 }
                 catch (InvalidOperationException exception)
                 {
                     // An invalid reused registration must not leave later fresh instances unowned.
-                    if (exceptions == null) exceptions = new List<Exception>();
+                    if (exceptions == null)
+                    {
+                        exceptions = new List<Exception>();
+                    }
                     exceptions.Add(exception);
                 }
             }
-            if (exceptions?.Count == 1) throw exceptions[0];
-            if (exceptions != null) throw new AggregateException(exceptions);
+            if (exceptions?.Count == 1)
+            {
+                throw exceptions[0];
+            }
+            if (exceptions != null)
+            {
+                throw new AggregateException(exceptions);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

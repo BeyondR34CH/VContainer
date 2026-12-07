@@ -171,7 +171,10 @@ namespace VContainer.Unity
 
         public void Dispose()
         {
-            try { DisposeCore(); }
+            try
+            {
+                DisposeCore();
+            }
             finally
             {
                 if (this != null)
@@ -190,10 +193,19 @@ namespace VContainer.Unity
 
         public void DisposeCore()
         {
-            if (building) disposedDuringBuild = true;
-            if (disposing) return;
+            if (building)
+            {
+                disposedDuringBuild = true;
+            }
+            if (disposing)
+            {
+                return;
+            }
             disposing = true;
-            try { Container?.Dispose(); }
+            try
+            {
+                Container?.Dispose();
+            }
             finally
             {
                 Container = null;
@@ -209,25 +221,35 @@ namespace VContainer.Unity
         public void Build()
         {
             if (building || disposing || Container != null)
+            {
                 throw new InvalidOperationException("A LifetimeScope cannot be built while building, disposing, or already built.");
+            }
             building = true;
             disposedDuringBuild = false;
             try
             {
                 BuildCore();
                 if (disposedDuringBuild)
+                {
                     throw new ObjectDisposedException(nameof(LifetimeScope));
+                }
             }
             catch (Exception buildException)
             {
-                try { DisposeCore(); }
+                try
+                {
+                    DisposeCore();
+                }
                 catch (Exception cleanupException)
                 {
                     throw new AggregateException(buildException, cleanupException);
                 }
                 throw;
             }
-            finally { building = false; }
+            finally
+            {
+                building = false;
+            }
         }
 
         void BuildCore()
@@ -270,7 +292,9 @@ namespace VContainer.Unity
         void SetContainer(IObjectResolver container)
         {
             if (disposedDuringBuild)
+            {
                 throw new ObjectDisposedException(nameof(LifetimeScope));
+            }
             Container = container;
             AutoInjectAll();
         }

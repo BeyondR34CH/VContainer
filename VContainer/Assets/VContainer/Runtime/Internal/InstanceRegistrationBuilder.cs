@@ -14,18 +14,27 @@ namespace VContainer.Internal
             : base(implementationInstance.GetType(), Lifetime.Singleton)
         {
             if (ownership != InstanceOwnership.External && ownership != InstanceOwnership.Container)
+            {
                 throw new ArgumentOutOfRangeException(nameof(ownership));
+            }
             if (ownership == InstanceOwnership.Container && !(implementationInstance is IDisposable))
+            {
                 throw new ArgumentException("An owned instance must implement IDisposable.", nameof(implementationInstance));
+            }
             this.implementationInstance = implementationInstance;
             this.ownership = ownership;
         }
 
         public IDisposable TakeOwnership()
         {
-            if (ownership == InstanceOwnership.External) return null;
+            if (ownership == InstanceOwnership.External)
+            {
+                return null;
+            }
             if (Interlocked.Exchange(ref ownershipTaken, 1) != 0)
+            {
                 throw new InvalidOperationException("An owning instance registration can only be built once.");
+            }
             return (IDisposable)implementationInstance;
         }
 
