@@ -14,6 +14,10 @@ def replace_package_json(src)
     %Q{"version": "#{V}"})
 end
 
+def replace_source_generator_version(src)
+  src.gsub(/<Version>[^<]+<\/Version>/, "<Version>#{V}</Version>")
+end
+
 def replace_docusaurus_config(src)
   src.gsub(
     /label\s*:\s*['"]v?[\d\.]+['"]/,
@@ -22,6 +26,7 @@ end
 
 {
   replace_package_json: ["VContainer/Assets/VContainer/package.json"],
+  replace_source_generator_version: ["VContainer.SourceGenerator/VContainer.SourceGenerator.csproj"],
   replace_install_url: ["README.md", "website/docs/getting-started/installation.mdx", "website/i18n/ja/docusaurus-plugin-content-docs/current/getting-started/installation.mdx"],
   replace_docusaurus_config: ["website/docusaurus.config.ts"]
 }.each do |method, relative_paths|

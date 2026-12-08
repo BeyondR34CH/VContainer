@@ -35,8 +35,9 @@ jobs:
         global-json-file: global.json
 
     - name: Verify packaged SourceGenerator
-      shell: pwsh
-      run: ./scripts/sync-source-generator.ps1 -Check
+      run: |
+        dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
+        git diff --exit-code -- VContainer/Assets/VContainer/CodeGen/VContainer.SourceGenerator.dll
 
     - name: Build SourceGenerator
       run: |

@@ -6,11 +6,11 @@ VContainer includes its incremental Roslyn Source Generator in the Unity package
 
 The generator creates C# injectors during compilation. VContainer uses these injectors when available and falls back to reflection for unsupported or explicitly excluded types. The generator DLL is a compiler tool and is not loaded by the Editor's runtime or included in a Player.
 
-## Installation and migration
+## Package setup
 
 No separate download or manual plugin setup is required. The package includes `CodeGen/VContainer.SourceGenerator.dll` and its import metadata: the `RoslynAnalyzer` label is enabled and all plugin platforms are disabled. Keep that metadata with the DLL.
 
-Before upgrading from a manually configured generator, remove old copies of `VContainer.SourceGenerator.dll` and `VContainer.SourceGenerator.Roslyn3.dll` from Assets or other packages. Loading both generators can produce duplicate injector declarations. Use **Tools → VContainer → Validate Source Generator** to check known DLL names and import settings. The same check runs after Editor reload and before a Player build; it reports conflicting paths without deleting files. If compilation fails before the Editor check can run, remove the old DLL directly and reimport.
+Keep only this package's `CodeGen/VContainer.SourceGenerator.dll` and its metadata. Remove any manually added `VContainer.SourceGenerator.dll` or `VContainer.SourceGenerator.Roslyn3.dll` copies yourself; loading both generators can produce duplicate injector declarations.
 
 The package's analyzer is outside its runtime assembly folder. Unity makes it available during compilation, and the generator selects assemblies that reference VContainer. No analyzer copy is needed beside each consumer assembly. See [Unity's analyzer scope documentation](https://docs.unity.com/en-us/engine/6000.0/manual/programming-environment/script-compilation/roslyn-analyzers/analyzer-scope-and-diagnostics).
 
@@ -37,25 +37,23 @@ Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes,
 
 ## Maintaining the packaged DLL
 
-The repository pins its .NET SDK in `global.json`. With that SDK and PowerShell 7 installed, run from the repository root:
+The repository pins its .NET SDK in `global.json` and the generator's source line endings in `.gitattributes` so that the committed DLL can be compared with CI builds. Run from the repository root:
 
 ```powershell
-./scripts/sync-source-generator.ps1
-./scripts/sync-source-generator.ps1 -Check
+dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
 ```
 
-The first command builds and copies the incremental generator into the package. The second rebuilds it and fails if the committed DLL differs. The assembly version comes from `package.json`; source paths, line endings and revision metadata are normalized for reproducible output. Commit the source and synchronized DLL together. The DLL's existing `.meta` must remain unchanged.
+This uses the generator project's MSBuild target to build and copy the DLL into the package. CI runs the same command and checks for a Git difference in the DLL. Commit the source and synchronized DLL together, keeping the DLL's existing `.meta`. The existing version update script updates both the package and generator project versions before rebuilding the DLL for a release.
 
 The Roslyn 3 project remains available for separate consumers; do not place its output in the Unity 6 package alongside the incremental generator.
 
 Validation commands:
 
 ```powershell
-dotnet test -c Debug ./tests/VContainer.SourceGeneratorTests
 dotnet test -c Debug ./tests/VContainer.StandaloneTests
 dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
 ```
 
-The generator tests cover generated code compilation, diagnostics, unsupported types and incremental updates. Unity tests exercise package import settings, migration checks, generated injection and reflection fallback. Run `SourceGeneratorTest` in a Player when changing generation or stripping behavior.
+The existing .NET test project also covers generated code compilation, diagnostics, unsupported types and incremental updates. Unity tests exercise generated injection and reflection fallback. Run `SourceGeneratorTest` in a Player when changing generation or stripping behavior.
 
 CI verifies the packaged DLL and runs the .NET suites, then runs Edit Mode and Play Mode on Unity 6000.0.76f1. The test runner is pinned to [GameCI v4.3.2](https://github.com/game-ci/unity-test-runner/releases/tag/v4.3.2), which runs Docker directly; check action inputs when updating this pin. The Unity job requires the repository's `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` secrets as described in the [GameCI activation guide](https://game.ci/docs/github/activation/). Missing licensing is a failed check, not a skipped Unity test. Player platforms and optional UniTask/ECS integrations require separate validation.

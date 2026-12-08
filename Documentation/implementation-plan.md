@@ -57,11 +57,10 @@
 ### W5 执行记录（2026-12-09）
 
 - 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`；已提交 [PR #5](https://github.com/BeyondR34CH/VContainer/pull/5)，待检查与维护者验收。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付、构建一致性检查和 Unity 6 测试配置。
-- UPM 包交付单个增量生成器及 Editor 生成的稳定导入元数据，新增旧 DLL 与导入配置检查。固定 .NET SDK 8.0.428，提供同步与只读校验脚本；不同路径、无 Git 元数据的 LF 源码副本重建结果一致，发布流程随版本更新同步 DLL，并从更新后的提交取产物。
-- .NET 核心 120 项、生成器 5 项通过，Roslyn3 构建通过。包内生成器启用后，原有多 Inject 构造器测试改用既有 `InjectIgnore` 明确测试反射路径，解除其条件编译，保留错误行为覆盖。
-- 本仓测试工程干净副本与引用包的隔离工程均通过 Edit Mode 13 项、Play Mode 208 项；跳过 1 项上游既有忽略与 2 项 Windows Player 专用启动用例。Windows x64 IL2CPP Player、High stripping 下生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。
-- CI 配置为验证包内 DLL、运行两个 .NET 测试项目与 Roslyn3 构建，并在 Unity 6000.0.76f1 分别运行 Edit Mode、Play Mode；远程实际结果待 PR 检查。尚未验证可选 UniTask/ECS、其他 Player 平台；未执行发布。
-- 首次远程检查的 Linux DLL 一致性、两组 .NET 测试与 Roslyn3 构建通过。浮动 GameCI v4 的 CLI 参数兼容问题已改为固定 v4.3.2 提交；按其实际参数本地复核 Edit Mode 13 项通过。Unity 远程授权尚待维护者配置 Actions secrets 后复核。
+- 按维护者反馈收敛实现：删除新增的独立测试项目、PowerShell 脚本和包内生成器检查菜单及自动钩子。生成器用例并入 `VContainer.StandaloneTests`，构建与复制复用现有生成器 csproj。DLL 和 Settings 变更由使用方手动同步，不提供迁移功能；同步移除 W4 的 Settings 迁移与兼容检查，仅保留固定路径创建入口。
+- UPM 包保留单个增量生成器及稳定导入元数据。固定 SDK 与生成器源文件换行以保证产物可重复；CI 重建并用 Git 比较 DLL，发布时沿用现有版本更新与构建流程。
+- 精简前的 [CI](https://github.com/BeyondR34CH/VContainer/actions/runs/48126201246) 已通过，远程授权已配置；固定 GameCI v4.3.2 避开浮动版本的 CLI 参数兼容问题。精简后本地 `StandaloneTests` 125 项、Edit Mode 8 项通过；MSBuild 构建复制的 DLL 与此前验证版本一致，待 PR CI 复核。
+- Windows x64 IL2CPP Player、High stripping 已验证生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。可选 UniTask/ECS、其他 Player 平台未验证；未执行发布。
 
 ## W1：构建、释放与托管实例
 
@@ -127,13 +126,12 @@
 
 配置资源改为固定资源键：
 
-- Editor 创建入口使用固定路径；迁移既有 Settings 时通过 AssetDatabase 移动并保留 GUID，不复制出另一份配置。发现多份候选或目标冲突时报告并要求明确选择。
+- Editor 创建入口使用固定路径，已有配置直接选中；不提供迁移、候选扫描或兼容处理，使用方手动同步原有资产。
 - Runtime 通过 `Resources.Load<VContainerSettings>("VContainerSettings")` 加载，不再依赖 Preloaded Assets 或由任意资产 OnEnable 抢占单例。缺失配置时保留默认功能；需要 Settings 实例的操作给出明确缺失提示，不在 Player 中生成持久资产。
-- 资源路径冲突需由 Editor 验证：不同 Resources 目录内的同名键也可能冲突。固定文件路径与运行时资源键的唯一性共同维护。
-- 迁移时只移除 Preloaded Assets 中对应的 VContainerSettings 条目，不影响其他预加载资产；不保留两套并行初始化来源。
+- 资源键唯一性和旧 Preloaded Assets 条目由使用方手动整理，不增加自动扫描或清理钩子。
 - 区分编辑模式配置访问与运行时根引用，关闭 Domain Reload 时重置运行状态；重新进入 Play Mode、配置重新导入或销毁，不应保留失效根域或错误清除新实例。
 
-验收包括无 Prefab 登记、重复或非法登记、根引用切换、旧根延迟销毁、缺失与重复配置、保留 GUID 的迁移、两种 Domain Reload 设置，以及实际 Player 的 Resources 加载与启动。
+验收包括无 Prefab 登记、重复或非法登记、根引用切换、旧根延迟销毁、缺失配置、固定路径创建、两种 Domain Reload 设置，以及实际 Player 的 Resources 加载与启动。
 
 ## W5：Unity 6 与生成器交付
 
@@ -141,11 +139,11 @@
 
 统一声明最低 Unity 6，并更新本仓 Unity 测试工程与 CI 验证范围。选定具体的 Unity 6 基线版本后记录；不把“Unity 6”解释为已经验证所有后续版本。
 
-生成器优先采用现有增量后端，先在选定 Unity 6 编译器中验证加载和输出，再将单一适用 DLL 随 UPM 包交付。提供可重复的构建与同步入口，产物、稳定 `.meta`、`RoslynAnalyzer` 标签、插件导入设置和源码版本一起核对。生成器不作为运行时程序集进入 Player。
+生成器采用现有增量后端，先在选定 Unity 6 编译器中验证加载和输出，再将单一适用 DLL 随 UPM 包交付。复用现有项目与工具完成构建、复制和验证，不另建测试项目或引入脚本运行时。产物、稳定 `.meta`、`RoslynAnalyzer` 标签、插件导入设置和源码版本一起核对。生成器不作为运行时程序集进入 Player。
 
-迁移检查要发现旧位置遗留的 analyzer，避免同一编译中重复加载。验证引用 VContainer 的程序集实际生成、编译和使用 injector，并保留不适合生成的类型的反射回退。不因 Unity 只交付一个后端而自动删除仍有独立 .NET 用途的代码或构建入口。
+迁移文档说明移除旧位置遗留的 analyzer，验证时检查重复加载；不为这项一次性迁移增加包内常驻检查。验证引用 VContainer 的程序集实际生成、编译和使用 injector，并保留不适合生成的类型的反射回退。不因 Unity 只交付一个后端而自动删除仍有独立 .NET 用途的代码或构建入口。
 
-验收包括干净包导入、增量编译、重复 analyzer 提示、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；源码和提交产物不一致应能被检查发现。
+验收包括干净包导入、增量编译、旧 analyzer 迁移说明、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；源码和提交产物不一致应能被检查发现。
 
 ## W6：回归与交付
 

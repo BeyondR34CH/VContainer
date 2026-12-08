@@ -75,8 +75,7 @@ jobs:
           ruby .github/update_version_number.rb ${{ steps.configure.outputs.git-tag }}
 
       - name: Synchronize packaged source generator
-        shell: pwsh
-        run: ./scripts/sync-source-generator.ps1
+        run: dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
           
       - name: Check update on git
         id: check_update
