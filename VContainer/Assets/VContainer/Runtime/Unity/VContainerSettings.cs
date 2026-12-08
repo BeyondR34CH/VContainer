@@ -90,14 +90,14 @@ namespace VContainer.Unity
         public bool IsRootLifetimeScopeInstance(LifetimeScope lifetimeScope) =>
             RootLifetimeScope == lifetimeScope || rootLifetimeScopeInstance == lifetimeScope;
 
-        internal static void ReplaceRootLifetimeScopeInstance(LifetimeScope source, LifetimeScope replacement)
+        internal static void CommitRootSuccessor(LifetimeScope source, LifetimeScope successor)
         {
             if (ReferenceEquals(rootLifetimeScopeInstance, source))
             {
-                rootLifetimeScopeInstance = replacement;
+                rootLifetimeScopeInstance = successor;
                 if (Application.isPlaying)
                 {
-                    DontDestroyOnLoad(replacement.gameObject);
+                    DontDestroyOnLoad(successor.gameObject);
                 }
             }
         }

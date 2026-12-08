@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -219,7 +219,7 @@ namespace VContainer
 
         internal void DisposeCore(Action clearRoot = null)
         {
-            ThrowIfReplacing();
+            ThrowIfCreatingSuccessor();
             if (disposing)
             {
                 return;

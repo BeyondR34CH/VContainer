@@ -33,9 +33,12 @@ namespace VContainer
         }
 
         public IScopedObjectResolver BuildScope()
-            => BuildContainer((registry, ownedInstances) =>
+        {
+            ThrowIfSuccessorBuilder();
+            return BuildContainer((registry, ownedInstances) =>
                 new ScopedContainer(registry, root, parent, ApplicationOrigin, ownedInstances: ownedInstances),
                 container => container.AttachToParent());
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override IObjectResolver Build() => BuildScope();
@@ -121,7 +124,10 @@ namespace VContainer
         }
 
         public virtual IObjectResolver Build()
-            => BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
+        {
+            ThrowIfSuccessorBuilder();
+            return BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
+        }
 
         internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer, Action<T> onBuilt = null,
             IReadOnlyList<Registration> transfers = null, IReadOnlyList<IDisposable> borrowed = null)
@@ -135,7 +141,7 @@ namespace VContainer
                 container = createContainer(BuildRegistry(transfers), ownedInstances);
                 if (borrowed != null)
                 {
-                    ScopeReplacement.GetScope(container).Borrow(borrowed);
+                    ScopeSuccessor.GetScope(container).Borrow(borrowed);
                 }
                 container.Diagnostics = Diagnostics;
                 EmitCallbacks(container);
@@ -193,7 +199,7 @@ namespace VContainer
                         {
                             if (ReferenceEquals(borrowedInstance, instanceRegistration.Instance))
                             {
-                                throw new InvalidOperationException("A transferred instance cannot be registered again during replacement.");
+                                throw new InvalidOperationException("A transferred instance cannot be registered as owned during successor creation.");
                             }
                         }
                     }
@@ -253,7 +259,7 @@ namespace VContainer
 
             if (transfers != null)
             {
-                ScopeReplacement.ValidateRegistrations(registrations, registrationBuilders.Count + 1, transfers);
+                ScopeSuccessor.ValidateRegistrations(registrations, registrationBuilders.Count + 1, transfers);
                 for (var i = 0; i < transfers.Count; i++)
                 {
                     registrations[registrationBuilders.Count + 1 + i] = transfers[i];

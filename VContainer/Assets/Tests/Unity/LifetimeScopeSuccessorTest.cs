@@ -9,7 +9,14 @@ using VContainer.Unity;
 
 namespace VContainer.Tests.Unity
 {
-    public class LifetimeScopeReplacementTest
+    public class SuccessorConfiguredScope : LifetimeScope
+    {
+        public static object Instance;
+
+        protected override void Configure(IContainerBuilder builder) => builder.TransferInstance(Instance);
+    }
+
+    public class LifetimeScopeSuccessorTest
     {
         readonly List<LifetimeScope> scopes = new List<LifetimeScope>();
 
@@ -21,7 +28,7 @@ namespace VContainer.Tests.Unity
 
         LifetimeScope CreateUnbuilt()
         {
-            var gameObject = new GameObject("Replacement test");
+            var gameObject = new GameObject("Successor test");
             gameObject.SetActive(false);
             var scope = gameObject.AddComponent<LifetimeScope>();
             scope.autoRun = false;
@@ -33,6 +40,7 @@ namespace VContainer.Tests.Unity
         [TearDown]
         public void TearDown()
         {
+            SuccessorConfiguredScope.Instance = null;
             foreach (var scope in scopes)
             {
                 if (scope != null)
@@ -44,7 +52,7 @@ namespace VContainer.Tests.Unity
         }
 
         [UnityTest]
-        public IEnumerator ReplacingChildKeepsItsParentAndDestroysTheOldTree()
+        public IEnumerator SuccessorKeepsItsParentAndDestroysTheOldTree()
         {
             var parent = CreateUnbuilt();
             parent.Build();
@@ -55,25 +63,25 @@ namespace VContainer.Tests.Unity
             scopes.Add(grandchild);
             grandchild.transform.SetParent(null);
 
-            var result = old.Replace(new object[] { moved });
-            scopes.Add(result.NewScope);
+            var result = old.CreateSuccessor(b => b.TransferInstance(moved));
+            scopes.Add(result.Successor);
 
             Assert.That(result.CleanupErrors, Is.Empty);
-            Assert.That(result.NewScope.Parent, Is.SameAs(parent));
-            Assert.That(result.NewScope.Container.Resolve<Resource>(), Is.SameAs(moved));
+            Assert.That(result.Successor.Parent, Is.SameAs(parent));
+            Assert.That(result.Successor.Container.Resolve<Resource>(), Is.SameAs(moved));
             Assert.That(old.Container, Is.Null);
             Assert.That(grandchild.Container, Is.Null);
             Assert.That(moved.DisposeCount, Is.Zero);
             yield return null;
             Assert.That(old == null, Is.True);
             Assert.That(grandchild == null, Is.True);
-            Assert.That(result.NewScope.Container, Is.Not.Null);
+            Assert.That(result.Successor.Container, Is.Not.Null);
             parent.Dispose();
             Assert.That(moved.DisposeCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator FailedReplacementPreservesOldScopeAndDestroysCandidate()
+        public IEnumerator FailedSuccessorPreservesOldScopeAndDestroysCandidate()
         {
             var old = CreateUnbuilt();
             var moved = new Resource();
@@ -82,13 +90,16 @@ namespace VContainer.Tests.Unity
                 old.Build();
             }
             LifetimeScope candidate = null;
-            Assert.Throws<InvalidOperationException>(() => old.Replace(new object[] { moved }, b =>
+            Assert.Throws<InvalidOperationException>(() => old.CreateSuccessor(b =>
+            {
+                b.TransferInstance(moved);
                 b.RegisterBuildCallback(c =>
                 {
                     candidate = c.Resolve<LifetimeScope>();
                     Assert.That(c.Resolve<Resource>(), Is.SameAs(moved));
                     throw new InvalidOperationException("build");
-                })));
+                });
+            }));
 
             Assert.That(old.Container.Resolve<Resource>(), Is.SameAs(moved));
             Assert.That(moved.DisposeCount, Is.Zero);
@@ -104,9 +115,9 @@ namespace VContainer.Tests.Unity
             parent.Build();
             var old = parent.CreateChild();
             scopes.Add(old);
-            Assert.Throws<InvalidOperationException>(() => old.Replace(Array.Empty<object>(), b =>
+            Assert.Throws<InvalidOperationException>(() => old.CreateSuccessor(b =>
                 b.RegisterBuildCallback(_ => parent.Dispose())));
-            Assert.Throws<InvalidOperationException>(() => old.Replace(Array.Empty<object>(), b =>
+            Assert.Throws<InvalidOperationException>(() => old.CreateSuccessor(b =>
                 b.RegisterBuildCallback(_ => old.DisposeCore())));
 
             Assert.That(old.Container, Is.Not.Null);
@@ -125,7 +136,7 @@ namespace VContainer.Tests.Unity
             var old = CreateUnbuilt();
             old.Build();
 
-            Assert.Throws<InvalidOperationException>(() => old.Container.ReplaceScope(Array.Empty<object>()));
+            Assert.Throws<InvalidOperationException>(() => old.Container.CreateSuccessor());
 
             Assert.That(old.Container.Resolve<LifetimeScope>(), Is.SameAs(old));
         }
@@ -139,18 +150,18 @@ namespace VContainer.Tests.Unity
                 old.Build();
             }
 
-            var result = old.Replace(Array.Empty<object>());
-            scopes.Add(result.NewScope);
+            var result = old.CreateSuccessor();
+            scopes.Add(result.Successor);
 
             Assert.That(result.CleanupErrors.Count, Is.EqualTo(1));
-            Assert.That(result.NewScope.Container.Resolve<LifetimeScope>(), Is.SameAs(result.NewScope));
+            Assert.That(result.Successor.Container.Resolve<LifetimeScope>(), Is.SameAs(result.Successor));
             yield return null;
             Assert.That(old == null, Is.True);
-            Assert.That(result.NewScope != null, Is.True);
+            Assert.That(result.Successor != null, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator RegisteredRootReplacementKeepsRootIdentityAndSurvivesSceneUnload()
+        public IEnumerator RegisteredRootSuccessorKeepsRootIdentityAndSurvivesSceneUnload()
         {
             var settings = VContainerSettings.Instance;
             var ownsSettings = settings == null;
@@ -160,7 +171,7 @@ namespace VContainer.Tests.Unity
             }
             var originalPrefab = settings.RootLifetimeScope;
             var previousScene = SceneManager.GetActiveScene();
-            var scene = SceneManager.CreateScene("Replacement " + Guid.NewGuid());
+            var scene = SceneManager.CreateScene("Successor " + Guid.NewGuid());
             try
             {
                 SceneManager.SetActiveScene(scene);
@@ -171,19 +182,19 @@ namespace VContainer.Tests.Unity
                 scopes.Add(old);
                 old.Build();
 
-                var result = old.Replace(Array.Empty<object>());
-                scopes.Add(result.NewScope);
+                var result = old.CreateSuccessor();
+                scopes.Add(result.Successor);
 
-                Assert.That(result.NewScope.IsRoot, Is.True);
-                Assert.That(result.NewScope.Parent, Is.Null);
-                Assert.That(settings.GetOrCreateRootLifetimeScopeInstance(), Is.SameAs(result.NewScope));
+                Assert.That(result.Successor.IsRoot, Is.True);
+                Assert.That(result.Successor.Parent, Is.Null);
+                Assert.That(settings.GetOrCreateRootLifetimeScopeInstance(), Is.SameAs(result.Successor));
                 var unrelated = CreateUnbuilt();
                 unrelated.Build();
-                Assert.That(unrelated.Parent, Is.SameAs(result.NewScope));
+                Assert.That(unrelated.Parent, Is.SameAs(result.Successor));
                 SceneManager.SetActiveScene(previousScene);
                 yield return SceneManager.UnloadSceneAsync(scene);
-                Assert.That(result.NewScope != null, Is.True);
-                Assert.That(result.NewScope.Container, Is.Not.Null);
+                Assert.That(result.Successor != null, Is.True);
+                Assert.That(result.Successor.Container, Is.Not.Null);
             }
             finally
             {
@@ -201,21 +212,21 @@ namespace VContainer.Tests.Unity
         }
 
         [UnityTest]
-        public IEnumerator SceneScopeReplacementStaysInItsOriginalScene()
+        public IEnumerator SceneScopeSuccessorStaysInItsOriginalScene()
         {
-            var scene = SceneManager.CreateScene("Replacement scene " + Guid.NewGuid());
+            var scene = SceneManager.CreateScene("Successor scene " + Guid.NewGuid());
             try
             {
                 var old = CreateUnbuilt();
                 SceneManager.MoveGameObjectToScene(old.gameObject, scene);
                 old.Build();
 
-                var replacement = old.Replace(Array.Empty<object>()).NewScope;
-                scopes.Add(replacement);
+                var successor = old.CreateSuccessor().Successor;
+                scopes.Add(successor);
 
-                Assert.That(replacement.gameObject.scene, Is.EqualTo(scene));
+                Assert.That(successor.gameObject.scene, Is.EqualTo(scene));
                 yield return SceneManager.UnloadSceneAsync(scene);
-                Assert.That(replacement == null, Is.True);
+                Assert.That(successor == null, Is.True);
             }
             finally
             {
@@ -236,8 +247,11 @@ namespace VContainer.Tests.Unity
                 old.Build();
             }
 
-            Assert.Throws<ObjectDisposedException>(() => old.Replace(new object[] { moved }, b =>
-                b.RegisterBuildCallback(c => UnityEngine.Object.DestroyImmediate(c.Resolve<LifetimeScope>().gameObject))));
+            Assert.Throws<ObjectDisposedException>(() => old.CreateSuccessor(b =>
+            {
+                b.TransferInstance(moved);
+                b.RegisterBuildCallback(c => UnityEngine.Object.DestroyImmediate(c.Resolve<LifetimeScope>().gameObject));
+            }));
 
             Assert.That(moved.DisposeCount, Is.Zero);
             Assert.That(old.Container.Resolve<Resource>(), Is.SameAs(moved));
@@ -246,20 +260,57 @@ namespace VContainer.Tests.Unity
         }
 
         [Test]
-        public void PureContainerChildrenCanBeReplacedWithoutReplacingTheirUnityOwner()
+        public void PureContainerChildrenCanCreateSuccessorsWithoutReplacingTheirUnityOwner()
         {
             var owner = CreateUnbuilt();
             owner.Build();
             var old = owner.Container.CreateScope();
 
-            var result = old.ReplaceScope(Array.Empty<object>());
+            var result = old.CreateSuccessor();
 
-            Assert.That(((IScopedObjectResolver)result.NewScope).Parent, Is.SameAs(old.Parent));
+            Assert.That(((IScopedObjectResolver)result.Successor).Parent, Is.SameAs(old.Parent));
             Assert.That(owner.Container.Resolve<LifetimeScope>(), Is.SameAs(owner));
-            Assert.That(result.NewScope.Resolve<LifetimeScope>(), Is.SameAs(owner));
+            Assert.That(result.Successor.Resolve<LifetimeScope>(), Is.SameAs(owner));
             Assert.Throws<ObjectDisposedException>(() => old.Resolve<IObjectResolver>());
             owner.DisposeCore();
-            Assert.Throws<ObjectDisposedException>(() => result.NewScope.Resolve<IObjectResolver>());
+            Assert.Throws<ObjectDisposedException>(() => result.Successor.Resolve<IObjectResolver>());
+        }
+
+        [Test]
+        public void TypedScopeCanSelectTransfersInConfigure()
+        {
+            var old = CreateUnbuilt();
+            var moved = new Resource();
+            using (LifetimeScope.Enqueue(b => b.RegisterInstance(moved, InstanceOwnership.Container)))
+            {
+                old.Build();
+            }
+            SuccessorConfiguredScope.Instance = moved;
+
+            var result = old.CreateSuccessor<SuccessorConfiguredScope>();
+            scopes.Add(result.Successor);
+
+            Assert.That(result.Successor.Container.Resolve<Resource>(), Is.SameAs(moved));
+            Assert.That(moved.DisposeCount, Is.Zero);
+            result.Successor.DisposeCore();
+            Assert.That(moved.DisposeCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void OrdinaryScopeConfigureCannotSelectTransfers()
+        {
+            var gameObject = new GameObject("Ordinary scope");
+            gameObject.SetActive(false);
+            var scope = gameObject.AddComponent<SuccessorConfiguredScope>();
+            scope.autoRun = false;
+            scopes.Add(scope);
+            var resource = new Resource();
+            SuccessorConfiguredScope.Instance = resource;
+
+            Assert.Throws<InvalidOperationException>(() => scope.Build());
+
+            Assert.That(scope.Container, Is.Null);
+            Assert.That(resource.DisposeCount, Is.Zero);
         }
     }
 }

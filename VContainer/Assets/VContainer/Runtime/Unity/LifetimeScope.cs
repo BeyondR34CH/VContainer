@@ -71,13 +71,13 @@ namespace VContainer.Unity
         {
             var gameObject = new GameObject(name ?? "LifetimeScope");
             gameObject.SetActive(false);
-            var newScope = gameObject.AddComponent<LifetimeScope>();
+            var successor = gameObject.AddComponent<LifetimeScope>();
             if (installer != null)
             {
-                newScope.localExtraInstallers.Add(installer);
+                successor.localExtraInstallers.Add(installer);
             }
             gameObject.SetActive(true);
-            return newScope;
+            return successor;
         }
 
         public static LifetimeScope Create(Action<IContainerBuilder> configuration, string name = null)
@@ -166,7 +166,7 @@ namespace VContainer.Unity
         {
             if (Container != null)
             {
-                ScopeReplacement.GetScope(Container).ThrowIfReplacing();
+                ScopeSuccessor.GetScope(Container).ThrowIfCreatingSuccessor();
             }
             destroyOnDispose = true;
             DisposeCore();
@@ -176,7 +176,7 @@ namespace VContainer.Unity
         {
             if (Container != null)
             {
-                ScopeReplacement.GetScope(Container).ThrowIfReplacing();
+                ScopeSuccessor.GetScope(Container).ThrowIfCreatingSuccessor();
             }
             if (building)
             {

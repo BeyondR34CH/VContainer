@@ -47,9 +47,10 @@
 - 移交项按对象身份指定，限定为旧域直接承担释放责任的现有 `IDisposable` 实例；重复指定去重。借用实例与非释放对象不参与释放责任转交。
 - 沿用的服务映射保留 key 与集合顺序，在新域中表达为固定实例，后续子域也取得同一对象；原工厂不会随对象迁移。构建期间保护源域及祖先免于重入释放或替换。
 - Unity 替换候选显式构建并沿用原容器父域，不借助默认父域栈。运行时根引用的提交切换与 W3 一并处理，Settings 公开设置及 Resources 迁移仍在 W4 实施。
-- 已实现 `IObjectResolver.ReplaceScope` 扩展与 `LifetimeScope.Replace` / `Replace<TScope>`，统一返回 `ScopeReplacementResult<TScope>`。提交前失败回滚候选，提交后的旧域清理异常通过 `CleanupErrors` 返回，保留 `NewScope`。
+- 入口统一为 `IObjectResolver.CreateSuccessor` 扩展与 `LifetimeScope.CreateSuccessor` / `CreateSuccessor<TScope>`，返回 `SuccessorResult<TScope>`。提交前失败回滚候选，提交后的旧域清理异常通过 `CleanupErrors` 返回，保留 `Successor`。
+- 2026-12-09 评审调整：移交声明与新注册统一放在 `builder => { ... }` 配置中，通过 `builder.TransferInstance(instance)` 指定移交项。该声明仅用于本次后继域配置，不提供独立转交操作或另一套 builder 包装。
 - 移交对象在新域创建的依赖之后释放；构建期候选后代只借用移交对象。继承 Scoped 注册移交时抑制集合中的祖先原项，连续替换仍保留映射来源标识，不持有原工厂闭包。
-- .NET：完整测试 136 项通过，新增 17 项行为用例。Unity 6000.0.76f1 隔离工程引用本仓包：Play Mode 220 项通过、0 失败、1 项上游既有忽略，新增 9 项替换用例；Edit Mode 1 项通过。`git diff --check` 通过。
+- .NET：完整测试 140 项通过，W3 共新增 21 项行为用例。Unity 6000.0.76f1 隔离工程引用本仓包：Play Mode 226 项通过、0 失败、1 项上游既有忽略，W3 共新增 11 项后继域用例；Edit Mode 1 项通过。2026-12-09 的 API 调整补充了配置有效期、捕获 builder 误用和 Unity `Configure` 的行为回归。`git diff --check` 通过。
 - Unity 验证包含实际场景卸载、已登记根域持久化、普通域原场景归属、被提前销毁的候选回滚及 Unity 域内纯 C# 子域替换。可选 UniTask/ECS 集成与 Player 构建尚未验证，Unity 6 CI 矩阵仍在 W5 落实。
 
 ## W1：构建、释放与托管实例
@@ -82,7 +83,7 @@
 
 入口：[注册信息](../VContainer/Assets/VContainer/Runtime/Registration.cs)、[容器构建](../VContainer/Assets/VContainer/Runtime/ContainerBuilder.cs)、[域创建](../VContainer/Assets/VContainer/Runtime/Unity/LifetimeScope.cs)。
 
-提供单次替换操作，暂称 `ReplaceScope`。新域保持相同父域与层级，不成为旧域子域或改动其他域的解析关系。根域登记见 W4。源域及父域必须可用，替换不与其释放或另一替换操作交错。
+通过 `CreateSuccessor(builder => { ... })` 创建后继域，在同一配置回调中声明移交实例和新注册。新域保持相同父域与层级，不成为旧域子域或改动其他域的解析关系。根域登记见 W4。源域及父域必须可用，创建过程不与其释放或另一次后继域创建交错。
 
 建议分为以下阶段，并分别定义失败结果：
 
@@ -91,7 +92,7 @@
 3. **提交**：新域构建成功后，一次完成全部移交项的释放责任切换、父域子域登记替换，以及必要的根域引用更新。提交阶段不执行用户回调，避免形成部分移交；提交前失败时保留旧域并清理新域，新域不得释放借用的移交对象。
 4. **收尾**：提交后释放旧域及其尚存子域。该阶段不可逆，旧域清理失败不能把新域伪装成“创建失败并已回滚”。
 
-建议提交后始终返回结果，暂定 `ScopeReplacementResult` 包含 `NewScope` 与 `CleanupErrors`：保留新域句柄，并报告旧域清理问题。提交前失败抛出异常，聚合新域回滚的清理异常；提交后的错误不再走销毁新域的失败路径。结果类型只表达此次替换，不引入通用事务框架。
+提交后始终返回 `SuccessorResult<TScope>`，包含 `Successor` 与 `CleanupErrors`：保留新域句柄，并报告旧域清理问题。提交前失败抛出异常，聚合新域回滚的清理异常；提交后的错误不再走销毁新域的失败路径。结果类型只表达此次后继域创建，不引入通用事务框架。
 
 移交的局部约束：
 

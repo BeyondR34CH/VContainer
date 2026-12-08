@@ -4,76 +4,57 @@ using VContainer.Internal;
 
 namespace VContainer
 {
-    public readonly struct ScopeReplacementResult<TScope>
+    public readonly struct SuccessorResult<TScope>
     {
-        public TScope NewScope { get; }
+        public TScope Successor { get; }
         public IReadOnlyList<Exception> CleanupErrors { get; }
 
-        internal ScopeReplacementResult(TScope newScope, IReadOnlyList<Exception> cleanupErrors)
+        internal SuccessorResult(TScope successor, IReadOnlyList<Exception> cleanupErrors)
         {
-            NewScope = newScope;
+            Successor = successor;
             CleanupErrors = cleanupErrors;
         }
     }
 
-    public static class ScopeReplacementExtensions
-    {
-        public static ScopeReplacementResult<IObjectResolver> ReplaceScope(this IObjectResolver source,
-            IReadOnlyList<object> instances, Action<IContainerBuilder> installation = null)
-        {
-#if UNITY_2018_4_OR_NEWER
-            if (source?.ApplicationOrigin is Unity.LifetimeScope owner && ReferenceEquals(owner.Container, source))
-            {
-                throw new InvalidOperationException("Use LifetimeScope.Replace to replace a Unity scope.");
-            }
-#endif
-            return ScopeReplacement.Replace(source, instances, installation);
-        }
-    }
-
-    static class ScopeReplacement
+    static class ScopeSuccessor
     {
         internal static ScopedContainer GetScope(IObjectResolver container)
         {
             if (container is Container root)
             {
-                return root.ReplacementScope;
+                return root.SuccessorSource;
             }
             if (container is ScopedContainer scope)
             {
                 return scope;
             }
-            throw new ArgumentException("Replacement requires a VContainer container.", nameof(container));
+            throw new ArgumentException("Successor creation requires a VContainer container.", nameof(container));
         }
 
-        internal static ScopeReplacementResult<IObjectResolver> Replace(IObjectResolver source,
-            IReadOnlyList<object> instances, Action<IContainerBuilder> installation,
+        internal static SuccessorResult<IObjectResolver> Create(IObjectResolver source,
+            Action<IContainerBuilder> installation,
             Action<IObjectResolver> committed = null, Action<IObjectResolver> validate = null)
         {
-            if (instances == null)
-            {
-                throw new ArgumentNullException(nameof(instances));
-            }
             var scope = GetScope(source);
-            var guards = scope.BeginReplacement();
-            ScopedContainer replacementScope = null;
+            var guards = scope.BeginSuccessor();
+            ScopedContainer successorScope = null;
             try
             {
-                var owned = scope.SelectInstances(instances);
-                var transfers = scope.CollectTransfers(owned);
                 var builder = scope.Parent == null
                     ? new ContainerBuilder()
                     : new ScopedContainerBuilder(scope.Root, scope.Parent);
                 builder.ApplicationOrigin = source.ApplicationOrigin;
-                installation?.Invoke(builder);
-                var replacement = builder.BuildReplacement(scope.Parent as ScopedContainer, transfers, owned, validate);
-                replacementScope = GetScope(replacement);
+                var instances = builder.ConfigureSuccessor(installation);
+                var owned = scope.SelectInstances(instances);
+                var transfers = scope.CollectTransfers(owned);
+                var successor = builder.BuildSuccessor(scope.Parent as ScopedContainer, transfers, owned, validate);
+                successorScope = GetScope(successor);
 
                 // All validation and user callbacks precede this ownership change.
-                scope.CommitReplacement(replacementScope, owned);
-                committed?.Invoke(replacement);
-                scope.EndReplacement();
-                replacementScope.ProtectReplacement();
+                scope.CommitSuccessor(successorScope, owned);
+                committed?.Invoke(successor);
+                scope.EndSuccessor();
+                successorScope.ProtectSuccessor();
                 var errors = new List<Exception>();
                 try
                 {
@@ -87,14 +68,14 @@ namespace VContainer
                 {
                     errors.Add(exception);
                 }
-                return new ScopeReplacementResult<IObjectResolver>(replacement, errors.AsReadOnly());
+                return new SuccessorResult<IObjectResolver>(successor, errors.AsReadOnly());
             }
             finally
             {
-                replacementScope?.EndReplacement();
+                successorScope?.EndSuccessor();
                 foreach (var guard in guards)
                 {
-                    guard.EndReplacement();
+                    guard.EndSuccessor();
                 }
             }
         }
@@ -132,23 +113,85 @@ namespace VContainer
 
     public partial class ContainerBuilder
     {
-        internal IObjectResolver BuildReplacement(ScopedContainer parent,
+        enum SuccessorBuildState
+        {
+            None,
+            Configuring,
+            Configured,
+            Building,
+            Complete
+        }
+
+        SuccessorBuildState successorBuildState;
+        List<object> successorInstances;
+
+        internal IReadOnlyList<object> ConfigureSuccessor(Action<IContainerBuilder> installation)
+        {
+            successorBuildState = SuccessorBuildState.Configuring;
+            var instances = new List<object>();
+            successorInstances = instances;
+            try
+            {
+                installation?.Invoke(this);
+                return instances;
+            }
+            finally
+            {
+                successorInstances = null;
+                successorBuildState = SuccessorBuildState.Configured;
+            }
+        }
+
+        internal void AddSuccessorInstance(object instance)
+        {
+            if (successorBuildState != SuccessorBuildState.Configuring)
+            {
+                throw new InvalidOperationException("Instances can only be selected while configuring a successor.");
+            }
+            if (instance == null)
+            {
+                throw new ArgumentNullException(nameof(instance));
+            }
+            successorInstances.Add(instance);
+        }
+
+        internal void ThrowIfSuccessorBuilder()
+        {
+            if (successorBuildState != SuccessorBuildState.None)
+            {
+                throw new InvalidOperationException("A successor builder is built only by CreateSuccessor.");
+            }
+        }
+
+        internal IObjectResolver BuildSuccessor(ScopedContainer parent,
             IReadOnlyList<Registration> transfers, IReadOnlyList<IDisposable> borrowed, Action<IObjectResolver> validate)
         {
-            if (parent == null)
+            if (successorBuildState != SuccessorBuildState.Configured)
             {
-                return BuildContainer((registry, owned) => new Container(registry, ApplicationOrigin, owned),
+                throw new InvalidOperationException("The successor configuration has not completed.");
+            }
+            successorBuildState = SuccessorBuildState.Building;
+            try
+            {
+                if (parent == null)
+                {
+                    return BuildContainer((registry, owned) => new Container(registry, ApplicationOrigin, owned),
+                        container => validate?.Invoke(container), transfers, borrowed);
+                }
+                return BuildContainer((registry, owned) =>
+                    new ScopedContainer(registry, parent.Root, parent, ApplicationOrigin, ownedInstances: owned),
                     container => validate?.Invoke(container), transfers, borrowed);
             }
-            return BuildContainer((registry, owned) =>
-                new ScopedContainer(registry, parent.Root, parent, ApplicationOrigin, ownedInstances: owned),
-                container => validate?.Invoke(container), transfers, borrowed);
+            finally
+            {
+                successorBuildState = SuccessorBuildState.Complete;
+            }
         }
     }
 
     public sealed partial class Container
     {
-        internal ScopedContainer ReplacementScope => rootScope;
+        internal ScopedContainer SuccessorSource => rootScope;
 
         internal bool TryGetExisting(Registration registration, out object instance)
         {
@@ -166,34 +209,34 @@ namespace VContainer
 
     public sealed partial class ScopedContainer
     {
-        bool replacing;
+        bool creatingSuccessor;
 
-        internal void ThrowIfReplacing()
+        internal void ThrowIfCreatingSuccessor()
         {
-            if (replacing)
+            if (creatingSuccessor)
             {
-                throw new InvalidOperationException("The scope is participating in a replacement.");
+                throw new InvalidOperationException("The scope is participating in successor creation.");
             }
         }
 
-        internal List<ScopedContainer> BeginReplacement()
+        internal List<ScopedContainer> BeginSuccessor()
         {
             var guards = new List<ScopedContainer>();
             for (var scope = this; scope != null; scope = scope.Parent as ScopedContainer)
             {
                 scope.ThrowIfInactive();
-                scope.ThrowIfReplacing();
+                scope.ThrowIfCreatingSuccessor();
                 guards.Add(scope);
             }
             foreach (var scope in guards)
             {
-                scope.replacing = true;
+                scope.creatingSuccessor = true;
             }
             return guards;
         }
 
-        internal void ProtectReplacement() => replacing = true;
-        internal void EndReplacement() => replacing = false;
+        internal void ProtectSuccessor() => creatingSuccessor = true;
+        internal void EndSuccessor() => creatingSuccessor = false;
         internal void Borrow(IReadOnlyList<IDisposable> instances) => disposables.Borrow(instances);
 
         internal List<IDisposable> SelectInstances(IReadOnlyList<object> instances)
@@ -292,13 +335,13 @@ namespace VContainer
             return transfers;
         }
 
-        internal void CommitReplacement(ScopedContainer replacement, IReadOnlyList<IDisposable> instances)
+        internal void CommitSuccessor(ScopedContainer successor, IReadOnlyList<IDisposable> instances)
         {
-            disposables.TransferTo(replacement.disposables, instances);
+            disposables.TransferTo(successor.disposables, instances);
             if (parentNode != null)
             {
-                replacement.parentNode = parentNode;
-                parentNode.Value = replacement;
+                successor.parentNode = parentNode;
+                parentNode.Value = successor;
                 parentNode = null;
             }
         }
