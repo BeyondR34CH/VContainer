@@ -61,7 +61,7 @@ VContainer 负责 DI 注册、解析、依赖所有权与释放、Unity 作用�
   dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
   ```
 
-  包内 DLL 使用 `global.json` 固定的 SDK 构建。修改后运行 `dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage` 同步产物；生成、诊断和增量用例在现有 `VContainer.StandaloneTests` 中运行。CI 重建后通过 Git 差异检查 DLL 是否同步。保留 DLL 的稳定 `.meta`，不向 Unity 包同时放入 Roslyn3 产物。发布版本由现有版本更新流程同步到生成器项目与 DLL。
+  修改后运行 `dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage` 同步包内 DLL；生成、诊断和增量用例在现有 `VContainer.StandaloneTests` 中运行。以常规构建和实际生成、注入行为验证交付，不要求不同构建环境产出逐字节相同的 DLL。保留 DLL 的稳定 `.meta`，不向 Unity 包同时放入 Roslyn3 产物。发布版本由现有版本更新流程同步到生成器项目与 DLL。
 
 - 性能或平台相关改动：按影响补充代表性测量或目标平台验证，不以普通功能测试替代性能、裁剪或 AOT 验证。
 - 仅文档：通读契约与边界，核对链接、路径和命令来源，执行 `git diff --check`，无需运行无关测试。

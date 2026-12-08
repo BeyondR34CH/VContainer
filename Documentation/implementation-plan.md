@@ -56,10 +56,10 @@
 
 ### W5 执行记录（2026-12-09）
 
-- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`；已提交 [PR #5](https://github.com/BeyondR34CH/VContainer/pull/5)，待检查与维护者验收。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付、构建一致性检查和 Unity 6 测试配置。
+- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`；已提交 [PR #5](https://github.com/BeyondR34CH/VContainer/pull/5)，待检查与维护者验收。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付与 Unity 6 测试配置。
 - 按维护者反馈收敛实现：删除新增的独立测试项目、PowerShell 脚本和包内生成器检查菜单及自动钩子。生成器用例并入 `VContainer.StandaloneTests`，构建与复制复用现有生成器 csproj。DLL 和 Settings 变更由使用方手动同步，不提供迁移功能；同步移除 W4 的 Settings 迁移与兼容检查，仅保留固定路径创建入口。
-- UPM 包保留单个增量生成器及稳定导入元数据。固定 SDK 与生成器源文件换行以保证产物可重复；CI 重建并用 Git 比较 DLL，发布时沿用现有版本更新与构建流程。
-- 精简前的 [CI](https://github.com/BeyondR34CH/VContainer/actions/runs/48126201246) 已通过，远程授权已配置；固定 GameCI v4.3.2 避开浮动版本的 CLI 参数兼容问题。精简后本地 `StandaloneTests` 125 项、Edit Mode 8 项通过；MSBuild 构建复制的 DLL 与此前验证版本一致，待 PR CI 复核。
+- UPM 包保留单个增量生成器及稳定导入元数据，沿用正常构建和复制流程。移除为 DLL 二进制一致性添加的 `global.json`、`.gitattributes`、专用构建属性及 CI 比较；通过构建与行为测试验证，不要求不同构建的 DLL 逐字节相同。
+- [上一轮 CI](https://github.com/BeyondR34CH/VContainer/actions/runs/48137133744) 已通过：`StandaloneTests` 125 项、Edit Mode 8 项、Play Mode 208 项及 3 项预期跳过。移除二进制一致性约束后，以本机默认 SDK 正常构建复制 DLL，125 项 .NET 测试与 2 项 Unity 生成注入、反射回退测试通过，待 PR CI 复核。
 - Windows x64 IL2CPP Player、High stripping 已验证生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。可选 UniTask/ECS、其他 Player 平台未验证；未执行发布。
 
 ## W1：构建、释放与托管实例
@@ -143,7 +143,7 @@
 
 迁移文档说明移除旧位置遗留的 analyzer，验证时检查重复加载；不为这项一次性迁移增加包内常驻检查。验证引用 VContainer 的程序集实际生成、编译和使用 injector，并保留不适合生成的类型的反射回退。不因 Unity 只交付一个后端而自动删除仍有独立 .NET 用途的代码或构建入口。
 
-验收包括干净包导入、增量编译、旧 analyzer 迁移说明、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；源码和提交产物不一致应能被检查发现。
+验收包括干净包导入、增量编译、旧 analyzer 手动整理说明、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；不为 DLL 二进制一致性新增维护约束。
 
 ## W6：回归与交付
 

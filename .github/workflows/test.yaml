@@ -21,11 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
-      - name: Verify packaged SourceGenerator
-        run: |
-          dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
-          git diff --exit-code -- VContainer/Assets/VContainer/CodeGen/VContainer.SourceGenerator.dll
+          dotnet-version: 8.0.x
       - run: dotnet test -c Debug ./tests/VContainer.StandaloneTests
       - run: dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
 

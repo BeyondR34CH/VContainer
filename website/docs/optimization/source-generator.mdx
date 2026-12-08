@@ -37,13 +37,13 @@ Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes,
 
 ## Maintaining the packaged DLL
 
-The repository pins its .NET SDK in `global.json` and the generator's source line endings in `.gitattributes` so that the committed DLL can be compared with CI builds. Run from the repository root:
+Run from the repository root with a .NET SDK that supports the project:
 
 ```powershell
 dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
 ```
 
-This uses the generator project's MSBuild target to build and copy the DLL into the package. CI runs the same command and checks for a Git difference in the DLL. Commit the source and synchronized DLL together, keeping the DLL's existing `.meta`. The existing version update script updates both the package and generator project versions before rebuilding the DLL for a release.
+This uses the generator project's MSBuild target to build and copy the DLL into the package. Commit the source and synchronized DLL together, keeping the DLL's existing `.meta`. The existing version update script updates both the package and generator project versions before rebuilding the DLL for a release.
 
 The Roslyn 3 project remains available for separate consumers; do not place its output in the Unity 6 package alongside the incremental generator.
 
@@ -56,4 +56,4 @@ dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
 
 The existing .NET test project also covers generated code compilation, diagnostics, unsupported types and incremental updates. Unity tests exercise generated injection and reflection fallback. Run `SourceGeneratorTest` in a Player when changing generation or stripping behavior.
 
-CI verifies the packaged DLL and runs the .NET suites, then runs Edit Mode and Play Mode on Unity 6000.0.76f1. The test runner is pinned to [GameCI v4.3.2](https://github.com/game-ci/unity-test-runner/releases/tag/v4.3.2), which runs Docker directly; check action inputs when updating this pin. The Unity job requires the repository's `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` secrets as described in the [GameCI activation guide](https://game.ci/docs/github/activation/). Missing licensing is a failed check, not a skipped Unity test. Player platforms and optional UniTask/ECS integrations require separate validation.
+CI builds the generators and runs the .NET suite, then exercises the packaged generator in Edit Mode and Play Mode on Unity 6000.0.76f1. Validation checks generated code and injection behavior, not byte-for-byte equality between builds. The test runner is pinned to [GameCI v4.3.2](https://github.com/game-ci/unity-test-runner/releases/tag/v4.3.2), which runs Docker directly; check action inputs when updating this pin. The Unity job requires the repository's `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` secrets as described in the [GameCI activation guide](https://game.ci/docs/github/activation/). Missing licensing is a failed check, not a skipped Unity test. Player platforms and optional UniTask/ECS integrations require separate validation.

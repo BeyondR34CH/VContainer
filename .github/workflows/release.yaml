@@ -32,15 +32,11 @@ jobs:
 
     - uses: actions/setup-dotnet@v4
       with:
-        global-json-file: global.json
-
-    - name: Verify packaged SourceGenerator
-      run: |
-        dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
-        git diff --exit-code -- VContainer/Assets/VContainer/CodeGen/VContainer.SourceGenerator.dll
+        dotnet-version: 8.0.x
 
     - name: Build SourceGenerator
       run: |
+        dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
         dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3 /p:Version=${{ env.GIT_TAG }}
 
     - uses: actions/upload-artifact@v4

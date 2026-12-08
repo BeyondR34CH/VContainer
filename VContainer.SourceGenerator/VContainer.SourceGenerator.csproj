@@ -12,13 +12,6 @@
         <RootNamespace>VContainer.SourceGenerator</RootNamespace>
         <PackageId>VContainer.SourceGenerator</PackageId>
         <Version>1.19.0</Version>
-        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-        <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
-        <DebugType>none</DebugType>
-        <PathMap>$(MSBuildProjectDirectory)=/_/VContainer.SourceGenerator</PathMap>
     </PropertyGroup>
 
     <ItemGroup>
