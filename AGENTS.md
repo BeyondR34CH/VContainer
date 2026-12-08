@@ -49,13 +49,15 @@ VContainer 负责 DI 注册、解析、依赖所有权与释放、Unity 作用�
   dotnet test -c Debug ./tests/VContainer.StandaloneTests
   ```
 
-- Unity 集成：使用 [VContainer 测试工程](VContainer)，按其项目配置与 [测试流程](.github/workflows/test.yaml) 运行受影响用例；对象生命周期和 PlayerLoop 行为在 Play Mode 验证。涉及序列化资源时通过 Editor 修改并保留 `.meta`。
+- Unity 集成：最低支持 Unity 6，当前测试基线为 6000.0.76f1。使用 [VContainer 测试工程](VContainer)，按其项目配置与 [测试流程](.github/workflows/test.yaml) 运行受影响用例；对象生命周期和 PlayerLoop 行为在 Play Mode 验证。涉及序列化资源时通过 Editor 修改并保留 `.meta`。
 - Source Generator：修改共享代码时构建两个生成器，补充受影响的生成、诊断或注入用例。按实际交付方式同步产物与导入配置，验证源码和 DLL 对应、Unity 能加载正确版本且不会重复执行；构建成功不等于接入成功。
 
   ```powershell
   dotnet build -c Release ./VContainer.SourceGenerator
   dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
   ```
+
+  包内 DLL 使用 `global.json` 固定的 SDK 与 PowerShell 7 构建。修改后运行 `./scripts/sync-source-generator.ps1` 同步产物，运行 `./scripts/sync-source-generator.ps1 -Check` 与 `dotnet test -c Debug ./tests/VContainer.SourceGeneratorTests` 检查源码一致性、生成输出和诊断。保留 DLL 的稳定 `.meta`，不向 Unity 包同时放入 Roslyn3 产物。发布版本更新也需同步 DLL。
 
 - 性能或平台相关改动：按影响补充代表性测量或目标平台验证，不以普通功能测试替代性能、裁剪或 AOT 验证。
 - 仅文档：通读契约与边界，核对链接、路径和命令来源，执行 `git diff --check`，无需运行无关测试。

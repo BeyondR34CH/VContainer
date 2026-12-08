@@ -18,7 +18,7 @@
 - [x] W1：构建与释放保障、显式托管实例。
 - [x] W2：统一父子域所有权。
 - [ ] W3：平级域整体替换（已搁置，保留分支与 PR 记录）。
-- [ ] W4：运行时根域设置与固定配置资源。
+- [x] W4：运行时根域设置与固定配置资源。
 - [ ] W5：Unity 6 与生成器包内交付。
 - [ ] W6：完整回归、迁移说明和交付审阅。
 
@@ -44,15 +44,23 @@
 ### W3 搁置记录（2026-12-09）
 
 - 维护者认为现有 `CreateChild` 与 `RegisterInstance` 已能满足几乎所有需求，暂时搁置 W3。
-- 实现保留在 `codex/vcontainer-w3-scope-replacement` 分支与 [PR #3](https://github.com/BeyondR34CH/VContainer/pull/3)，不合入维护分支，也不作为后续步骤的依赖。下方 W3 方案仅保留作历史规划参考。
+- 实现保留在 `codex/vcontainer-w3-scope-replacement` 分支与 [PR #3](https://github.com/BeyondR34CH/VContainer/pull/3)，PR 使用 `deferred` label 标记，保留功能标题。暂不合入维护分支，也不作为后续步骤的依赖；下方 W3 方案仅保留作历史规划参考。
 
 ### W4 执行记录（2026-12-09）
 
-- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源；已提交 [PR #4](https://github.com/BeyondR34CH/VContainer/pull/4)，待检查与维护者验收，尚未合入。
+- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源；[PR #4](https://github.com/BeyondR34CH/VContainer/pull/4) 检查通过，维护者于 2026-12-09 验收后 squash 合入 `1807370`。
 - `VContainerSettings.RootLifetimeScopeInstance` 只登记已构建独立根，无 Settings 资产或 Prefab 也可用；`Build(parent)` 显式指定本次父域，`Build(null)` 绕过默认父域。切换根引用不释放旧域，也不隐式持久化手动根；旧域清理按对象身份解除登记。
 - Settings 通过固定 Resources 键加载，不再由 OnEnable 或 Preloaded Assets 决定实例。Prefab 自动根先构建、后登记和激活；失败回滚候选。Editor 菜单在固定路径创建或保 GUID 迁移，检查同名资源键与目标冲突，保留无关预加载条目。
 - .NET 119 项通过。Unity 6000.0.76f1 隔离工程引用本仓包，Play Mode 206 项通过、0 失败；跳过 1 项上游既有忽略和 2 项仅面向 Windows Player 的启动用例。Edit Mode 11 项通过，包含 Domain Reload 开启和关闭时各两次真实进出 Play Mode。
 - Windows x64 Mono Player 实际构建并运行：12 项运行时根域用例、2 项 Resources 自动启动与跨场景持久化用例全部通过；预加载列表为空。Unity CLI 当前仅支持 Editor 测试模式，Player 使用 Editor 官方 `-runTests -testPlatform StandaloneWindows64` 命令执行。可选 UniTask/ECS、IL2CPP 与其他 Player 平台尚未验证；Unity 6 CI 矩阵仍在 W5 落实。
+
+### W5 执行记录（2026-12-09）
+
+- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付、构建一致性检查和 Unity 6 测试配置。
+- UPM 包交付单个增量生成器及 Editor 生成的稳定导入元数据，新增旧 DLL 与导入配置检查。固定 .NET SDK 8.0.428，提供同步与只读校验脚本；不同路径、无 Git 元数据的 LF 源码副本重建结果一致，发布流程随版本更新同步 DLL，并从更新后的提交取产物。
+- .NET 核心 120 项、生成器 5 项通过，Roslyn3 构建通过。包内生成器启用后，原有多 Inject 构造器测试改用既有 `InjectIgnore` 明确测试反射路径，解除其条件编译，保留错误行为覆盖。
+- 本仓测试工程干净副本与引用包的隔离工程均通过 Edit Mode 13 项、Play Mode 208 项；跳过 1 项上游既有忽略与 2 项 Windows Player 专用启动用例。Windows x64 IL2CPP Player、High stripping 下生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。
+- CI 配置为验证包内 DLL、运行两个 .NET 测试项目与 Roslyn3 构建，并在 Unity 6000.0.76f1 分别运行 Edit Mode、Play Mode；远程实际结果待 PR 检查。尚未验证可选 UniTask/ECS、其他 Player 平台；未执行发布。
 
 ## W1：构建、释放与托管实例
 

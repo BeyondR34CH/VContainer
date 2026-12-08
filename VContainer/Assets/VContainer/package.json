@@ -3,7 +3,7 @@
   "displayName": "VContainer",
   "author": "hadashiA",
   "version": "1.19.0",
-  "unity": "2018.4",
+  "unity": "6000.0",
   "description": "The extra fast DI (Dependency Injection) for Unity",
   "keywords": ["DI", "Dependency Injection", "DI Container"],
   "license": "MIT",

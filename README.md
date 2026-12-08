@@ -1,7 +1,7 @@
 # VContainer
 
 ![](https://github.com/hadashiA/VContainer/workflows/Test/badge.svg)
-![](https://img.shields.io/badge/unity-2018.4+-000.svg)
+![](https://img.shields.io/badge/unity-6+-000.svg)
 [![Releases](https://img.shields.io/github/release/hadashiA/VContainer.svg)](https://github.com/hadashiA/VContainer/releases)
 [![openupm](https://img.shields.io/npm/v/jp.hadashikick.vcontainer?label=openupm&registry_uri=https://package.openupm.com)](https://openupm.com/packages/jp.hadashikick.vcontainer/)
 
@@ -21,7 +21,7 @@ The extra fast DI (Dependency Injection) library running on Unity Game Engine.
 - Dispatch own PlayerLoopSystem
 - Flexible scoping
   - Application can freely create nested Lifetime Scope with any async way for you like.
-- Accelerated mode with SourceGenerator (Optional)
+- Source Generator included in the Unity package, with reflection fallback
 - Diagnositcs window on unity editor
 - UniTask Integration
 - ECS Integration *beta*
@@ -45,18 +45,22 @@ Visit [vcontainer.hadashikick.jp](https://vcontainer.hadashikick.jp) to view the
 
 ## Installation
 
-*Requires Unity 2018.4+*
+*Requires Unity 6. The test baseline is Unity 6000.0.76f1.*
 
 ### Install via UPM (using Git URL)
 
 1. Navigate to your project's Packages folder and open the manifest.json file.
 2. Add this line below the "dependencies": { line
     - ```json title="Packages/manifest.json"
-      "jp.hadashikick.vcontainer": "https://github.com/hadashiA/VContainer.git?path=VContainer/Assets/VContainer#1.19.0",
+      "jp.hadashikick.vcontainer": "https://github.com/BeyondR34CH/VContainer.git?path=VContainer/Assets/VContainer#beyondr34ch",
       ```
 3. UPM should now install the package.
 
-### Install via OpenUPM
+### Upstream installation
+
+The following registry and release packages are maintained upstream and do not include this fork's patches or bundled generator.
+
+#### Install via OpenUPM
 
 
 1. The package is available on the [openupm registry](https://openupm.com). It's recommended to install it via [openupm-cli](https://github.com/openupm/openupm-cli).
@@ -65,7 +69,7 @@ Visit [vcontainer.hadashikick.jp](https://vcontainer.hadashikick.jp) to view the
       openupm add jp.hadashikick.vcontainer
       ```
 
-### Install manually (using .unitypackage)
+#### Install manually (using .unitypackage)
 
 1. Download the .unitypackage from [releases](https://github.com/hadashiA/VContainer/releases) page.
 2. Open VContainer.x.x.x.unitypackage
