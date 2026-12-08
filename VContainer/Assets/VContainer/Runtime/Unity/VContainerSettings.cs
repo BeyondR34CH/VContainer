@@ -1,15 +1,58 @@
-using System.Linq;
+using System;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace VContainer.Unity
 {
     public sealed class VContainerSettings : ScriptableObject
     {
-        public static VContainerSettings Instance { get; private set; }
+        public const string ResourceName = "VContainerSettings";
+        public const string AssetPath = "Assets/VContainer/Resources/VContainerSettings.asset";
+
+        public static VContainerSettings Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    instance = Resources.Load<VContainerSettings>(ResourceName);
+                }
+                return instance;
+            }
+        }
+
         public static bool DiagnosticsEnabled => Instance != null && Instance.EnableDiagnostics;
 
+        public static LifetimeScope RootLifetimeScopeInstance
+        {
+            get
+            {
+                if (rootLifetimeScopeInstance == null)
+                {
+                    rootLifetimeScopeInstance = null;
+                }
+                return rootLifetimeScopeInstance;
+            }
+            set
+            {
+                if (creatingRoot)
+                {
+                    throw new InvalidOperationException("The configured root is still being created.");
+                }
+                if (!ReferenceEquals(value, null))
+                {
+                    if (value == null)
+                    {
+                        throw new ArgumentException("A destroyed scope cannot be registered as the root.", nameof(value));
+                    }
+                    value.ValidateRoot();
+                }
+                rootLifetimeScopeInstance = value;
+            }
+        }
+
+        static VContainerSettings instance;
         static LifetimeScope rootLifetimeScopeInstance;
+        static bool creatingRoot;
 
         [SerializeField]
         [Tooltip("Set the Prefab to be the parent of the entire Project.")]
@@ -27,108 +70,99 @@ namespace VContainer.Unity
         [Tooltip("Removes (Clone) postfix in IObjectResolver.Instantiate() and IContainerBuilder.RegisterComponentInNewPrefab().")]
         public bool RemoveClonePostfix;
 
-#if UNITY_EDITOR
-        [UnityEditor.MenuItem("Assets/Create/VContainer/VContainer Settings")]
-        public static void CreateAsset()
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetRuntimeState()
         {
-            var path = UnityEditor.EditorUtility.SaveFilePanelInProject(
-                "Save VContainerSettings",
-                "VContainerSettings",
-                "asset",
-                string.Empty);
-
-            if (string.IsNullOrEmpty(path))
-                return;
-
-            var newSettings = CreateInstance<VContainerSettings>();
-            UnityEditor.AssetDatabase.CreateAsset(newSettings, path);
-
-            var preloadedAssets = UnityEditor.PlayerSettings.GetPreloadedAssets().ToList();
-            preloadedAssets.RemoveAll(x => x is VContainerSettings);
-            preloadedAssets.Add(newSettings);
-            UnityEditor.PlayerSettings.SetPreloadedAssets(preloadedAssets.ToArray());
-        }
-
-        public static void LoadInstanceFromPreloadAssets()
-        {
-            var preloadAsset = UnityEditor.PlayerSettings.GetPreloadedAssets().FirstOrDefault(x => x is VContainerSettings);
-            if (preloadAsset is VContainerSettings instance)
-            {
-                instance.OnDisable();
-                instance.OnEnable();
-            }
+            instance = null;
+            rootLifetimeScopeInstance = null;
+            creatingRoot = false;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void RuntimeInitialize()
         {
-            // For editor, we need to load the Preload asset manually.
-            LoadInstanceFromPreloadAssets();
+            var settings = Instance;
+            if (settings != null && settings.RootLifetimeScope != null && settings.RootLifetimeScope.autoRun)
+            {
+                settings.GetOrCreateRootLifetimeScopeInstance();
+            }
         }
-#endif
 
         public LifetimeScope GetOrCreateRootLifetimeScopeInstance()
         {
-            if (RootLifetimeScope != null && rootLifetimeScopeInstance == null)
+            if (RootLifetimeScopeInstance != null || RootLifetimeScope == null)
+            {
+                return rootLifetimeScopeInstance;
+            }
+            if (creatingRoot)
+            {
+                throw new InvalidOperationException("The configured root is still being created.");
+            }
+            creatingRoot = true;
+            LifetimeScope candidate = null;
+            try
             {
                 using (new ObjectResolverUnityExtensions.PrefabDirtyScope(RootLifetimeScope.gameObject))
                 {
                     var activeBefore = RootLifetimeScope.gameObject.activeSelf;
-                    RootLifetimeScope.gameObject.SetActive(false);
-
-                    rootLifetimeScopeInstance = Instantiate(RootLifetimeScope);
-                    SetName(rootLifetimeScopeInstance, RootLifetimeScope);
-                    DontDestroyOnLoad(rootLifetimeScopeInstance);
-                    rootLifetimeScopeInstance.gameObject.SetActive(true);
-
-                    RootLifetimeScope.gameObject.SetActive(activeBefore);
+                    try
+                    {
+                        RootLifetimeScope.gameObject.SetActive(false);
+                        candidate = Instantiate(RootLifetimeScope);
+                    }
+                    finally
+                    {
+                        RootLifetimeScope.gameObject.SetActive(activeBefore);
+                    }
                 }
-            }
-            return rootLifetimeScopeInstance;
-        }
-
-        public bool IsRootLifetimeScopeInstance(LifetimeScope lifetimeScope) =>
-            RootLifetimeScope == lifetimeScope || rootLifetimeScopeInstance == lifetimeScope;
-
-        void OnEnable()
-        {
-            if (Application.isPlaying)
-            {
-                Instance = this;
-
-                var activeScene = SceneManager.GetActiveScene();
-                if (activeScene.isLoaded)
+                if (RemoveClonePostfix)
                 {
-                    OnFirstSceneLoaded(activeScene, default);
+                    candidate.name = RootLifetimeScope.name;
                 }
-                else
+                var autoRun = candidate.autoRun;
+                candidate.autoRun = false;
+                candidate.Build(null);
+                candidate.ValidateRoot();
+                rootLifetimeScopeInstance = candidate;
+                if (Application.isPlaying)
                 {
-                    SceneManager.sceneLoaded -= OnFirstSceneLoaded;
-                    SceneManager.sceneLoaded += OnFirstSceneLoaded;
+                    DontDestroyOnLoad(candidate.gameObject);
                 }
+                candidate.gameObject.SetActive(true);
+                candidate.autoRun = autoRun;
+                candidate.ValidateRoot();
+                return candidate;
             }
-        }
-
-        void OnDisable()
-        {
-            Instance = null;
-        }
-
-        void OnFirstSceneLoaded(Scene scene, LoadSceneMode mode)
-        {
-            if (RootLifetimeScope != null &&
-                RootLifetimeScope.autoRun &&
-                (rootLifetimeScopeInstance == null || rootLifetimeScopeInstance.Container == null))
+            catch (Exception buildException)
             {
-                GetOrCreateRootLifetimeScopeInstance();
+                if (!ReferenceEquals(candidate, null))
+                {
+                    try
+                    {
+                        candidate.Dispose();
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        throw new AggregateException(buildException, cleanupException);
+                    }
+                }
+                throw;
             }
-            SceneManager.sceneLoaded -= OnFirstSceneLoaded;
+            finally
+            {
+                creatingRoot = false;
+            }
         }
-        
-        static void SetName(Object instance, Object prefab)
+
+        public bool IsRootLifetimeScopeInstance(LifetimeScope lifetimeScope)
+            => lifetimeScope != null && ReferenceEquals(rootLifetimeScopeInstance, lifetimeScope);
+
+        internal static void ClearRoot(LifetimeScope scope)
         {
-            if (Instance != null && Instance.RemoveClonePostfix)
-                instance.name = prefab.name;
+            if (ReferenceEquals(rootLifetimeScopeInstance, scope))
+            {
+                rootLifetimeScopeInstance = null;
+            }
         }
     }
 }

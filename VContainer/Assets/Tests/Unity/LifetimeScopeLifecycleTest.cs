@@ -10,6 +10,8 @@ using VContainer.Unity;
 
 namespace VContainer.Tests.Unity
 {
+    [PrebuildSetup(typeof(VContainerSettingsTestSetup))]
+    [PostBuildCleanup(typeof(VContainerSettingsTestSetup))]
     public class LifetimeScopeLifecycleTest
     {
         readonly List<LifetimeScope> scopes = new List<LifetimeScope>();
@@ -306,11 +308,7 @@ namespace VContainer.Tests.Unity
         public void InactiveScopesInitializeAndRemoveTheirDiagnosticsOnExplicitBuild()
         {
             var settings = VContainerSettings.Instance;
-            var ownsSettings = settings == null;
-            if (ownsSettings)
-            {
-                settings = ScriptableObject.CreateInstance<VContainerSettings>();
-            }
+            Assert.That(settings, Is.Not.Null);
             var diagnosticsEnabled = settings.EnableDiagnostics;
             settings.EnableDiagnostics = true;
             try
@@ -337,10 +335,6 @@ namespace VContainer.Tests.Unity
             finally
             {
                 settings.EnableDiagnostics = diagnosticsEnabled;
-                if (ownsSettings)
-                {
-                    UnityEngine.Object.DestroyImmediate(settings);
-                }
             }
         }
 

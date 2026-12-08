@@ -2,6 +2,7 @@
     "name": "VContainer.EditorTests",
     "references": [
         "VContainer",
+        "VContainer.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
