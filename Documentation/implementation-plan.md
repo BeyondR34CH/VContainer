@@ -61,6 +61,7 @@
 - .NET 核心 120 项、生成器 5 项通过，Roslyn3 构建通过。包内生成器启用后，原有多 Inject 构造器测试改用既有 `InjectIgnore` 明确测试反射路径，解除其条件编译，保留错误行为覆盖。
 - 本仓测试工程干净副本与引用包的隔离工程均通过 Edit Mode 13 项、Play Mode 208 项；跳过 1 项上游既有忽略与 2 项 Windows Player 专用启动用例。Windows x64 IL2CPP Player、High stripping 下生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。
 - CI 配置为验证包内 DLL、运行两个 .NET 测试项目与 Roslyn3 构建，并在 Unity 6000.0.76f1 分别运行 Edit Mode、Play Mode；远程实际结果待 PR 检查。尚未验证可选 UniTask/ECS、其他 Player 平台；未执行发布。
+- 首次远程检查的 Linux DLL 一致性、两组 .NET 测试与 Roslyn3 构建通过。浮动 GameCI v4 的 CLI 参数兼容问题已改为固定 v4.3.2 提交；按其实际参数本地复核 Edit Mode 13 项通过。Unity 远程授权尚待维护者配置 Actions secrets 后复核。
 
 ## W1：构建、释放与托管实例
 
