@@ -48,7 +48,7 @@
 
 ### W4 执行记录（2026-12-09）
 
-- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源。
+- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源；已提交 [PR #4](https://github.com/BeyondR34CH/VContainer/pull/4)，待检查与维护者验收，尚未合入。
 - `VContainerSettings.RootLifetimeScopeInstance` 只登记已构建独立根，无 Settings 资产或 Prefab 也可用；`Build(parent)` 显式指定本次父域，`Build(null)` 绕过默认父域。切换根引用不释放旧域，也不隐式持久化手动根；旧域清理按对象身份解除登记。
 - Settings 通过固定 Resources 键加载，不再由 OnEnable 或 Preloaded Assets 决定实例。Prefab 自动根先构建、后登记和激活；失败回滚候选。Editor 菜单在固定路径创建或保 GUID 迁移，检查同名资源键与目标冲突，保留无关预加载条目。
 - .NET 119 项通过。Unity 6000.0.76f1 隔离工程引用本仓包，Play Mode 206 项通过、0 失败；跳过 1 项上游既有忽略和 2 项仅面向 Windows Player 的启动用例。Edit Mode 11 项通过，包含 Domain Reload 开启和关闭时各两次真实进出 Play Mode。
