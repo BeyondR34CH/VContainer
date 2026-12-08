@@ -33,9 +33,12 @@ namespace VContainer
         }
 
         public IScopedObjectResolver BuildScope()
-            => BuildContainer((registry, ownedInstances) =>
+        {
+            ThrowIfSuccessorBuilder();
+            return BuildContainer((registry, ownedInstances) =>
                 new ScopedContainer(registry, root, parent, ApplicationOrigin, ownedInstances: ownedInstances),
                 container => container.AttachToParent());
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override IObjectResolver Build() => BuildScope();
@@ -66,7 +69,7 @@ namespace VContainer
         }
     }
 
-    public class ContainerBuilder : IContainerBuilder
+    public partial class ContainerBuilder : IContainerBuilder
     {
         public object ApplicationOrigin { get; set; }
 
@@ -121,17 +124,25 @@ namespace VContainer
         }
 
         public virtual IObjectResolver Build()
-            => BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
+        {
+            ThrowIfSuccessorBuilder();
+            return BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
+        }
 
-        internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer, Action<T> onBuilt = null)
+        internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer, Action<T> onBuilt = null,
+            IReadOnlyList<Registration> transfers = null, IReadOnlyList<IDisposable> borrowed = null)
             where T : IObjectResolver, IContainerLifecycle
         {
             var ownedInstances = new List<IDisposable>();
             T container = default;
             try
             {
-                TakeOwnership(ownedInstances);
-                container = createContainer(BuildRegistry(), ownedInstances);
+                TakeOwnership(ownedInstances, borrowed);
+                container = createContainer(BuildRegistry(transfers), ownedInstances);
+                if (borrowed != null)
+                {
+                    ScopeSuccessor.GetScope(container).Borrow(borrowed);
+                }
                 container.Diagnostics = Diagnostics;
                 EmitCallbacks(container);
                 // A build callback may dispose the candidate, but Build must not publish it.
@@ -169,7 +180,7 @@ namespace VContainer
             }
         }
 
-        void TakeOwnership(List<IDisposable> ownedInstances)
+        void TakeOwnership(List<IDisposable> ownedInstances, IReadOnlyList<IDisposable> borrowed)
         {
             var visited = new HashSet<RegistrationBuilder>();
             List<Exception> exceptions = null;
@@ -182,6 +193,16 @@ namespace VContainer
 
                 try
                 {
+                    if (borrowed != null && instanceRegistration.OwnsInstance)
+                    {
+                        foreach (var borrowedInstance in borrowed)
+                        {
+                            if (ReferenceEquals(borrowedInstance, instanceRegistration.Instance))
+                            {
+                                throw new InvalidOperationException("A transferred instance cannot be registered as owned during successor creation.");
+                            }
+                        }
+                    }
                     var instance = instanceRegistration.TakeOwnership();
                     if (instance != null)
                     {
@@ -209,9 +230,9 @@ namespace VContainer
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        protected Registry BuildRegistry()
+        protected Registry BuildRegistry(IReadOnlyList<Registration> transfers = null)
         {
-            var registrations = new Registration[registrationBuilders.Count + 1];
+            var registrations = new Registration[registrationBuilders.Count + 1 + (transfers?.Count ?? 0)];
 
 #if VCONTAINER_PARALLEL_CONTAINER_BUILD
             Parallel.For(0, registrationBuilders.Count, i =>
@@ -230,11 +251,20 @@ namespace VContainer
                 registrations[i] = registration;
             }
 #endif
-            registrations[registrations.Length - 1] = new Registration(
+            registrations[registrationBuilders.Count] = new Registration(
                 typeof(IObjectResolver),
                 Lifetime.Transient,
                 null,
                 ContainerInstanceProvider.Default);
+
+            if (transfers != null)
+            {
+                ScopeSuccessor.ValidateRegistrations(registrations, registrationBuilders.Count + 1, transfers);
+                for (var i = 0; i < transfers.Count; i++)
+                {
+                    registrations[registrationBuilders.Count + 1 + i] = transfers[i];
+                }
+            }
 
             var registry = Registry.Build(registrations);
             TypeAnalyzer.CheckCircularDependency(registrations, registry);

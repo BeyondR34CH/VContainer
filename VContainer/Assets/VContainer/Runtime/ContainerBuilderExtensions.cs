@@ -7,6 +7,15 @@ namespace VContainer
 {
     public static class ContainerBuilderExtensions
     {
+        public static void TransferInstance(this IContainerBuilder builder, object instance)
+        {
+            if (!(builder is ContainerBuilder containerBuilder))
+            {
+                throw new InvalidOperationException("Instances can only be selected while configuring a successor.");
+            }
+            containerBuilder.AddSuccessorInstance(instance);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static RegistrationBuilder Register(
             this IContainerBuilder builder,

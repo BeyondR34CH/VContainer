@@ -58,6 +58,11 @@ namespace VContainer.Internal
             {
                 if (x.Lifetime == Lifetime.Singleton && x.ImplementationType == registration.ImplementationType && x.Key == registration.Key)
                 {
+                    if (x.Provider is ExistingInstanceProvider existing && existing.IsTransferred &&
+                        registration.Provider is ExistingInstanceProvider transferred && transferred.IsTransferred)
+                    {
+                        continue;
+                    }
                     throw new VContainerException(registration.ImplementationType, $"Conflict implementation type : {registration}");
                 }
             }
@@ -118,6 +123,20 @@ namespace VContainer.Internal
                 {
                     foreach (var x in parentCollection.registrations)
                     {
+                        var transferred = false;
+                        foreach (var element in registrationsBuffer)
+                        {
+                            if (element.Registration.Provider is ExistingInstanceProvider existing && existing.IsTransferred &&
+                                ReferenceEquals(existing.Origin, x.Identity))
+                            {
+                                transferred = true;
+                                break;
+                            }
+                        }
+                        if (transferred)
+                        {
+                            continue;
+                        }
                         if (!localScopeOnly || x.Lifetime != Lifetime.Singleton)
                         {
                             registrationsBuffer.Add(new RegistrationElement(x, scope));

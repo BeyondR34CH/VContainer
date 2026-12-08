@@ -71,13 +71,13 @@ namespace VContainer.Unity
         {
             var gameObject = new GameObject(name ?? "LifetimeScope");
             gameObject.SetActive(false);
-            var newScope = gameObject.AddComponent<LifetimeScope>();
+            var successor = gameObject.AddComponent<LifetimeScope>();
             if (installer != null)
             {
-                newScope.localExtraInstallers.Add(installer);
+                successor.localExtraInstallers.Add(installer);
             }
             gameObject.SetActive(true);
-            return newScope;
+            return successor;
         }
 
         public static LifetimeScope Create(Action<IContainerBuilder> configuration, string name = null)
@@ -164,12 +164,20 @@ namespace VContainer.Unity
 
         public void Dispose()
         {
+            if (Container != null)
+            {
+                ScopeSuccessor.GetScope(Container).ThrowIfCreatingSuccessor();
+            }
             destroyOnDispose = true;
             DisposeCore();
         }
 
         public void DisposeCore()
         {
+            if (Container != null)
+            {
+                ScopeSuccessor.GetScope(Container).ThrowIfCreatingSuccessor();
+            }
             if (building)
             {
                 disposedDuringBuild = true;
@@ -238,14 +246,7 @@ namespace VContainer.Unity
 
         void BuildCore()
         {
-            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
-            {
-#if UNITY_6000_4_OR_NEWER
-                scopeName = $"{name} ({gameObject.GetEntityId()})";
-#else
-                scopeName = $"{name} ({gameObject.GetInstanceID()})";
-#endif
-            }
+            InitializeDiagnostics();
             if (Parent == null)
                 Parent = GetRuntimeParent();
 
@@ -279,6 +280,18 @@ namespace VContainer.Unity
             }
 
             AwakeWaitingChildren(this);
+        }
+
+        void InitializeDiagnostics()
+        {
+            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
+            {
+#if UNITY_6000_4_OR_NEWER
+                scopeName = $"{name} ({gameObject.GetEntityId()})";
+#else
+                scopeName = $"{name} ({gameObject.GetInstanceID()})";
+#endif
+            }
         }
 
         void SetContainer(IObjectResolver container)

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -63,7 +63,7 @@ namespace VContainer
         void RegisterDisposedCallback(Action callback);
     }
 
-    public sealed class ScopedContainer : IScopedObjectResolver, IContainerLifecycle
+    public sealed partial class ScopedContainer : IScopedObjectResolver, IContainerLifecycle
     {
         public IObjectResolver Root { get; }
         public IScopedObjectResolver Parent { get; }
@@ -97,6 +97,10 @@ namespace VContainer
             this.registry = registry;
             sharesRootDisposables = disposables != null;
             this.disposables = disposables ?? new CompositeDisposable();
+            if (parent is ScopedContainer parentScope)
+            {
+                this.disposables.BorrowFrom(parentScope.disposables);
+            }
             if (ownedInstances != null)
             {
                 foreach (var instance in ownedInstances)
@@ -215,6 +219,7 @@ namespace VContainer
 
         internal void DisposeCore(Action clearRoot = null)
         {
+            ThrowIfCreatingSuccessor();
             if (disposing)
             {
                 return;
@@ -350,7 +355,7 @@ namespace VContainer
         }
     }
 
-    public sealed class Container : IObjectResolver, IContainerLifecycle
+    public sealed partial class Container : IObjectResolver, IContainerLifecycle
     {
         public object ApplicationOrigin { get; }
         public DiagnosticsCollector Diagnostics { get; set; }

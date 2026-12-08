@@ -6,6 +6,18 @@ namespace VContainer
 {
     public static class IObjectResolverExtensions
     {
+        public static SuccessorResult<IObjectResolver> CreateSuccessor(this IObjectResolver source,
+            Action<IContainerBuilder> installation = null)
+        {
+#if UNITY_2018_4_OR_NEWER
+            if (source?.ApplicationOrigin is Unity.LifetimeScope owner && ReferenceEquals(owner.Container, source))
+            {
+                throw new InvalidOperationException("Use LifetimeScope.CreateSuccessor for a Unity scope.");
+            }
+#endif
+            return ScopeSuccessor.Create(source, installation);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T Resolve<T>(this IObjectResolver resolver, object key = null) => (T)resolver.Resolve(typeof(T), key);
 

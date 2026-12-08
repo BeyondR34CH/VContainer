@@ -12,6 +12,7 @@ namespace VContainer.Internal
         static IDictionary<(Type, object), Registration> buildBuffer = new Dictionary<(Type, object), Registration>(256);
 
         readonly FixedTypeObjectKeyHashtable<Registration> hashTable;
+        internal readonly Registration[] Registrations;
 
         public static Registry Build(Registration[] registrations)
         {
@@ -45,7 +46,7 @@ namespace VContainer.Internal
             }
 
             var hashTable = new FixedTypeObjectKeyHashtable<Registration>(buildBuffer.ToArray());
-            return new Registry(hashTable);
+            return new Registry(hashTable, registrations);
         }
 
         static void AddToBuildBuffer(IDictionary<(Type, object), Registration> buf, Type service, Registration registration)
@@ -104,9 +105,10 @@ namespace VContainer.Internal
             }
         }
 
-        Registry(FixedTypeObjectKeyHashtable<Registration> hashTable)
+        Registry(FixedTypeObjectKeyHashtable<Registration> hashTable, Registration[] registrations)
         {
             this.hashTable = hashTable;
+            Registrations = registrations;
         }
 
         public bool TryGet(Type interfaceType, object key, out Registration registration)

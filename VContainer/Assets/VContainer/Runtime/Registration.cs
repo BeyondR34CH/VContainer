@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace VContainer
 {
@@ -11,6 +12,16 @@ namespace VContainer
         public readonly Lifetime Lifetime;
         public readonly IInstanceProvider Provider;
         public readonly object Key;
+        internal object Identity;
+
+        internal object GetIdentity()
+        {
+            if (Identity == null)
+            {
+                Interlocked.CompareExchange(ref Identity, new object(), null);
+            }
+            return Identity;
+        }
 
         public Registration(
             Type implementationType,
