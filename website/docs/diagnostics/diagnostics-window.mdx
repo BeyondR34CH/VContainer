@@ -29,9 +29,7 @@ It is recommended to enable this feature only during development.
 :::
 
 :::info
-If you create VContainerSettings from this menu, it will be automatically registered in preload assets.
-
-If VContainerSettings does not load, please make sure that VContainerSettings is included in the preload assets in Project Settings -> Player.
+The menu creates or migrates Settings to `Assets/VContainer/Resources/VContainerSettings.asset`. Loading uses the `VContainerSettings` Resources key; Preloaded Assets are no longer used. See [project root settings](../scoping/project-root-lifetimescope.mdx#migrating-existing-settings) for migration and conflict handling.
 :::
 
 ## DiagnosticsInfo

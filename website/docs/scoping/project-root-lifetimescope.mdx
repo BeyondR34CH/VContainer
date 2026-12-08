@@ -2,17 +2,46 @@
 title: Project root LifetimeScope
 ---
 
-You can specify a root LifetimeScope that will be the parent of all LifetimeScopes.
+A project root supplies the default parent for scopes that do not specify another parent. It can be a runtime instance or a configured prefab.
 
-- 1. Create your root LifetimeScope prefab
-- 2. Create `VContainerSettings`
-    - Choose `Assets -> Create -> VContainer -> VContainer Settings`
-- 3. From your VContainerSettings inspector, set your prefab to the **Root Lifetime Scope** section.
+## Registering a runtime root
+
+Build an independent scope, then register it through `VContainerSettings.RootLifetimeScopeInstance`:
+
+```csharp
+var gameObject = new GameObject("Project root");
+gameObject.SetActive(false);
+var root = gameObject.AddComponent<LifetimeScope>();
+root.autoRun = false;
+root.Build(null);
+VContainerSettings.RootLifetimeScopeInstance = root;
+gameObject.SetActive(true);
+```
+
+`Build()` uses the normal parent lookup. `Build(parent)` uses the specified parent for that build; passing `null` builds an independent container even when another runtime root or `EnqueueParent` override exists. It does not change the parent used by other scope creation.
+
+The root property accepts only a live, fully built scope without a container parent. Unbuilt, building, disposing, disposed and child scopes are rejected. Assigning the same root again is allowed. Assigning another valid root changes the default parent without disposing the previous root or moving its children. Assign `null` to clear the registration. Disposal clears the registration only when it still refers to that scope, so an old root's delayed GameObject destruction cannot clear a newer root.
+
+The property only registers a reference. It does not call `DontDestroyOnLoad`; the caller chooses whether a runtime root should survive scene changes. No Settings asset or prefab is required to register a runtime root. `IsRoot` identifies the registered runtime instance, not a prefab asset or every parentless scope.
+
+Dispose a scope explicitly before destroying a GameObject that has never been active: Unity does not invoke `OnDestroy` for it. Reading the root property clears a destroyed Unity reference, but does not execute resource cleanup.
+
+## Configuring a prefab root
+
+1. Create your root `LifetimeScope` prefab.
+2. Choose **Assets → Create → VContainer → VContainer Settings**.
+3. Assign the prefab to **Root Lifetime Scope** on the Settings asset.
 
 ![](assets/screenshot_vcontainersettings_collapse.png)
 
-:::info
-If you create VContainerSettings from this menu, it will be automatically registered in preload assets.
+The menu creates or migrates the asset to `Assets/VContainer/Resources/VContainerSettings.asset`. Runtime loading uses `Resources.Load<VContainerSettings>("VContainerSettings")`; Settings are no longer registered in Preloaded Assets. With no asset, optional settings use their defaults and scopes remain usable.
 
-If VContainerSettings does not load, please make sure that VContainerSettings is included in the preload assets in Project Settings -> Player.
-:::
+A configured prefab with `autoRun` enabled is created before the first scene loads. `GetOrCreateRootLifetimeScopeInstance()` also creates it explicitly when needed. The clone is built as an independent scope while inactive, and is registered only after construction succeeds. It is then made persistent and activated without building twice. Failed construction cleans up the candidate, restores the prefab's active state, and leaves root creation available for retry. Reentrant root creation is rejected rather than publishing a partially built root.
+
+Runtime root registration and the Settings cache reset when a new Play session starts, including when Domain Reload is disabled. Enabling, disabling or reimporting another Settings asset does not take over the singleton or clear a registered runtime root.
+
+## Migrating existing settings
+
+Run **Assets → Create → VContainer → VContainer Settings** with the existing asset selected. A single existing candidate can be migrated without selecting it. The asset is moved through AssetDatabase so its GUID and references are preserved. If several candidates exist, select the one to migrate; an occupied destination or another asset using the same Resources key must be resolved first. A non-Settings asset can also conflict with that key.
+
+Migration removes only `VContainerSettings` entries from Preloaded Assets and preserves unrelated entries. It never runs automatically on package import. Play Mode and Player build validation report remaining resource-key conflicts or unmigrated settings. The old `LoadInstanceFromPreloadAssets` API is removed; editor creation is now provided by `VContainer.Editor.VContainerSettingsEditor.CreateAsset`.

@@ -131,8 +131,7 @@ namespace VContainer.Unity
         public IObjectResolver Container { get; private set; }
         public LifetimeScope Parent { get; private set; }
 
-        public bool IsRoot => VContainerSettings.Instance != null &&
-                              VContainerSettings.Instance.IsRootLifetimeScopeInstance(this);
+        public bool IsRoot => ReferenceEquals(VContainerSettings.RootLifetimeScopeInstance, this);
 
         readonly List<IInstaller> localExtraInstallers = new List<IInstaller>();
 
@@ -195,6 +194,7 @@ namespace VContainer.Unity
         void ClearContainer()
         {
             Container = null;
+            VContainerSettings.ClearRoot(this);
             CancelAwake(this);
             if (!string.IsNullOrEmpty(scopeName))
             {
@@ -202,17 +202,41 @@ namespace VContainer.Unity
             }
         }
 
-        public void Build()
+        public void Build() => Build(null, false);
+
+        public void Build(LifetimeScope parent) => Build(parent, true);
+
+        void Build(LifetimeScope parent, bool explicitParent)
         {
             if (building || disposing || Container != null)
             {
                 throw new InvalidOperationException("A LifetimeScope cannot be built while building, disposing, or already built.");
             }
+            if (explicitParent)
+            {
+                if (ReferenceEquals(parent, this))
+                {
+                    throw new ArgumentException("A scope cannot be its own parent.", nameof(parent));
+                }
+                if (!ReferenceEquals(parent, null))
+                {
+                    if (parent == null)
+                    {
+                        throw new ArgumentException("A destroyed scope cannot be used as a parent.", nameof(parent));
+                    }
+                    if (parent.Container == null)
+                    {
+                        throw new InvalidOperationException("The explicit parent must have a built container.");
+                    }
+                    ((IContainerLifecycle)parent.Container).ThrowIfDisposed();
+                }
+                Parent = parent;
+            }
             building = true;
             disposedDuringBuild = false;
             try
             {
-                BuildCore();
+                BuildCore(explicitParent);
                 if (disposedDuringBuild)
                 {
                     throw new ObjectDisposedException(nameof(LifetimeScope));
@@ -236,7 +260,20 @@ namespace VContainer.Unity
             }
         }
 
-        void BuildCore()
+        internal void ValidateRoot()
+        {
+            if (this == null)
+            {
+                throw new ObjectDisposedException(nameof(LifetimeScope));
+            }
+            if (building || disposing || Container == null || Parent != null || Container is IScopedObjectResolver)
+            {
+                throw new InvalidOperationException("Only a fully built scope without a parent can be registered as the root.");
+            }
+            ((IContainerLifecycle)Container).ThrowIfDisposed();
+        }
+
+        void BuildCore(bool explicitParent)
         {
             if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
             {
@@ -246,17 +283,11 @@ namespace VContainer.Unity
                 scopeName = $"{name} ({gameObject.GetInstanceID()})";
 #endif
             }
-            if (Parent == null)
+            if (!explicitParent && Parent == null)
                 Parent = GetRuntimeParent();
 
             if (Parent != null)
             {
-                if (VContainerSettings.Instance != null && Parent.IsRoot)
-                {
-                    if (Parent.Container == null)
-                        Parent.Build();
-                }
-
                 // ReSharper disable once PossibleNullReferenceException
                 Parent.Container.CreateScope(builder =>
                 {
@@ -446,6 +477,10 @@ namespace VContainer.Unity
             }
 
             // Find root from settings
+            if (VContainerSettings.RootLifetimeScopeInstance != null)
+            {
+                return VContainerSettings.RootLifetimeScopeInstance;
+            }
             if (VContainerSettings.Instance != null)
             {
                 return VContainerSettings.Instance.GetOrCreateRootLifetimeScopeInstance();
