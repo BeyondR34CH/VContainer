@@ -16,6 +16,8 @@ title: Lifetime Overview
 it has following behaviours:
 
 - If registered object is not found, `LifetimeScope` will look for a parent `LifetimeScope`.
+- Parents own their child scopes. Disposing a parent disposes its descendants before its own resources, visiting siblings in reverse creation order. A child can be disposed earlier without disposing its parent or siblings.
+- Ownership follows the container relationship, including `IObjectResolver.CreateScope`, explicit scene parent references, and `CreateChild`. Moving a GameObject to another Transform does not change its container parent. Creating a child does not change the parent of unrelated scopes.
 - For `Lifetime.Singleton`
   - Basically, always returns the same instance.
   - If parent and child have the same type, it returns the instance with the closest scope.
@@ -40,6 +42,12 @@ If registration validation or a build callback fails, construction releases reso
 
 Disposal attempts every owned resource and every dispose callback, even when one fails. A single cleanup failure is rethrown; multiple failures are reported in an `AggregateException`. Repeated or reentrant disposal does not dispose the same resource again. A `LifetimeScope` still clears its container reference and destroys its GameObject if cleanup throws.
 
-Dispose callbacks may resolve dependencies while the container is being disposed; resources created by those resolutions are included in cleanup. After disposal completes, resolving, injecting, inspecting registrations, and creating scopes throw `ObjectDisposedException`. Concurrent first resolutions remain supported; callers must coordinate disposal with ongoing use rather than resolving and disposing the same container concurrently.
+Child cleanup failures do not skip other children or the parent's resources. If a child dispose callback disposes its parent, the parent waits for that child's cleanup to finish before releasing its own resources. This reentrant parent `Dispose` call returns before parent cleanup completes; cleanup resumes on the same call stack when the child finishes. Failures are reported by the outer disposal call.
 
-A successful `Build` does not return an already disposed container. A built `LifetimeScope` cannot be built again until its existing container has been disposed. Failed builds clear any candidate container reference so that the scope can be retried with fresh owned resources.
+Dispose callbacks may resolve dependencies while the container is being disposed, including dependencies from parents; resources created by those resolutions are included in cleanup. Creating a new child is rejected as soon as its parent starts disposal. After disposal completes, resolving, injecting, inspecting registrations, and creating scopes throw `ObjectDisposedException`. Concurrent first resolutions and child builds remain supported; callers must coordinate disposal with ongoing use, including child creation and disposal.
+
+Disposing a container directly also clears its `LifetimeScope.Container` reference and destroys the scope's GameObject. Parent disposal performs the same cleanup for child scopes, including children outside the parent's Transform hierarchy. `LifetimeScope.DisposeCore` releases the container and children while retaining its own GameObject for a later rebuild. Failed builds also retain the existing GameObject for retry.
+
+A successful `Build` does not return an already disposed container. A child is attached to its parent only after its build callbacks succeed. If the parent starts disposal during construction, the child build fails and releases the candidate and its descendants. A built `LifetimeScope` cannot be built again until its existing container has been disposed. Failed builds clear any candidate container reference so that the scope can be retried with fresh owned resources.
+
+Code that previously kept using a child after disposing its parent must keep the parent alive or build an independent container instead. Explicitly disposing children before their parent remains supported.

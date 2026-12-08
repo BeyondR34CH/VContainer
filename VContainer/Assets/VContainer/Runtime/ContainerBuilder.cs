@@ -34,7 +34,8 @@ namespace VContainer
 
         public IScopedObjectResolver BuildScope()
             => BuildContainer((registry, ownedInstances) =>
-                new ScopedContainer(registry, root, parent, ApplicationOrigin, ownedInstances: ownedInstances));
+                new ScopedContainer(registry, root, parent, ApplicationOrigin, ownedInstances: ownedInstances),
+                container => container.AttachToParent());
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override IObjectResolver Build() => BuildScope();
@@ -122,7 +123,7 @@ namespace VContainer
         public virtual IObjectResolver Build()
             => BuildContainer((registry, ownedInstances) => new Container(registry, ApplicationOrigin, ownedInstances));
 
-        internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer)
+        internal T BuildContainer<T>(Func<Registry, IReadOnlyList<IDisposable>, T> createContainer, Action<T> onBuilt = null)
             where T : IObjectResolver, IContainerLifecycle
         {
             var ownedInstances = new List<IDisposable>();
@@ -135,6 +136,7 @@ namespace VContainer
                 EmitCallbacks(container);
                 // A build callback may dispose the candidate, but Build must not publish it.
                 container.ThrowIfDisposed();
+                onBuilt?.Invoke(container);
                 return container;
             }
             catch (Exception buildException)

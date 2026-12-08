@@ -61,6 +61,7 @@ namespace VContainer.Unity
         bool building;
         bool disposing;
         bool disposedDuringBuild;
+        bool destroyOnDispose;
 
         static readonly Stack<LifetimeScope> GlobalOverrideParents = new Stack<LifetimeScope>();
         static readonly Stack<IInstaller> GlobalExtraInstallers = new Stack<IInstaller>();
@@ -137,14 +138,6 @@ namespace VContainer.Unity
 
         protected virtual void Awake()
         {
-            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
-            {
-#if UNITY_6000_4_OR_NEWER
-                scopeName = $"{name} ({gameObject.GetEntityId()})";
-#else
-                scopeName = $"{name} ({gameObject.GetInstanceID()})";
-#endif
-            }
             try
             {
                 if (autoRun)
@@ -171,24 +164,8 @@ namespace VContainer.Unity
 
         public void Dispose()
         {
-            try
-            {
-                DisposeCore();
-            }
-            finally
-            {
-                if (this != null)
-                {
-                    if (Application.isPlaying)
-                    {
-                        Destroy(gameObject);
-                    }
-                    else
-                    {
-                        DestroyImmediate(gameObject);
-                    }
-                }
-            }
+            destroyOnDispose = true;
+            DisposeCore();
         }
 
         public void DisposeCore()
@@ -202,19 +179,26 @@ namespace VContainer.Unity
                 return;
             }
             disposing = true;
-            try
+            if (Container == null)
             {
-                Container?.Dispose();
-            }
-            finally
-            {
-                Container = null;
-                CancelAwake(this);
-                if (VContainerSettings.DiagnosticsEnabled && !string.IsNullOrEmpty(scopeName))
-                {
-                    DiagnositcsContext.RemoveCollector(scopeName);
-                }
+                ClearContainer();
                 disposing = false;
+                if (destroyOnDispose)
+                {
+                    DestroyGameObject();
+                }
+                return;
+            }
+            Container.Dispose();
+        }
+
+        void ClearContainer()
+        {
+            Container = null;
+            CancelAwake(this);
+            if (!string.IsNullOrEmpty(scopeName))
+            {
+                DiagnositcsContext.RemoveCollector(scopeName);
             }
         }
 
@@ -254,6 +238,14 @@ namespace VContainer.Unity
 
         void BuildCore()
         {
+            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
+            {
+#if UNITY_6000_4_OR_NEWER
+                scopeName = $"{name} ({gameObject.GetEntityId()})";
+#else
+                scopeName = $"{name} ({gameObject.GetInstanceID()})";
+#endif
+            }
             if (Parent == null)
                 Parent = GetRuntimeParent();
 
@@ -296,7 +288,43 @@ namespace VContainer.Unity
                 throw new ObjectDisposedException(nameof(LifetimeScope));
             }
             Container = container;
+            ((IContainerLifecycle)container).RegisterDisposedCallback(() => OnContainerDisposed(container));
             AutoInjectAll();
+        }
+
+        void OnContainerDisposed(IObjectResolver container)
+        {
+            if (!ReferenceEquals(Container, container))
+            {
+                return;
+            }
+            var destroyGameObject = destroyOnDispose || !building && !disposing;
+            if (building)
+            {
+                disposedDuringBuild = true;
+            }
+            ClearContainer();
+            disposing = false;
+            if (destroyGameObject)
+            {
+                DestroyGameObject();
+            }
+        }
+
+        void DestroyGameObject()
+        {
+            destroyOnDispose = false;
+            if (this != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(gameObject);
+                }
+            }
         }
 
         public TScope CreateChild<TScope>(IInstaller installer = null, string childScopeName = null)
