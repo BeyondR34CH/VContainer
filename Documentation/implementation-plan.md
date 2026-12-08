@@ -43,7 +43,7 @@
 
 ### W3 执行记录（2026-12-08）
 
-- 分支：`codex/vcontainer-w3-scope-replacement`，基于 W2 已合入的 `a4c21ab`；独立实施平级域整体替换。
+- 分支：`codex/vcontainer-w3-scope-replacement`，基于 W2 已合入的 `a4c21ab`；实现与回归已完成，[PR #3](https://github.com/BeyondR34CH/VContainer/pull/3) 等待维护者验收，CI 结果随 PR 记录。
 - 移交项按对象身份指定，限定为旧域直接承担释放责任的现有 `IDisposable` 实例；重复指定去重。借用实例与非释放对象不参与释放责任转交。
 - 沿用的服务映射保留 key 与集合顺序，在新域中表达为固定实例，后续子域也取得同一对象；原工厂不会随对象迁移。构建期间保护源域及祖先免于重入释放或替换。
 - Unity 替换候选显式构建并沿用原容器父域，不借助默认父域栈。运行时根引用的提交切换与 W3 一并处理，Settings 公开设置及 Resources 迁移仍在 W4 实施。
