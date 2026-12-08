@@ -56,7 +56,7 @@
 
 ### W5 执行记录（2026-12-09）
 
-- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付、构建一致性检查和 Unity 6 测试配置。
+- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`；已提交 [PR #5](https://github.com/BeyondR34CH/VContainer/pull/5)，待检查与维护者验收。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付、构建一致性检查和 Unity 6 测试配置。
 - UPM 包交付单个增量生成器及 Editor 生成的稳定导入元数据，新增旧 DLL 与导入配置检查。固定 .NET SDK 8.0.428，提供同步与只读校验脚本；不同路径、无 Git 元数据的 LF 源码副本重建结果一致，发布流程随版本更新同步 DLL，并从更新后的提交取产物。
 - .NET 核心 120 项、生成器 5 项通过，Roslyn3 构建通过。包内生成器启用后，原有多 Inject 构造器测试改用既有 `InjectIgnore` 明确测试反射路径，解除其条件编译，保留错误行为覆盖。
 - 本仓测试工程干净副本与引用包的隔离工程均通过 Edit Mode 13 项、Play Mode 208 项；跳过 1 项上游既有忽略与 2 项 Windows Player 专用启动用例。Windows x64 IL2CPP Player、High stripping 下生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。
