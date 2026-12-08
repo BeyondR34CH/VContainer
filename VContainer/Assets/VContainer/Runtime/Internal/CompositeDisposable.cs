@@ -10,6 +10,7 @@ namespace VContainer.Internal
     {
         readonly Stack<IDisposable> disposables = new Stack<IDisposable>();
         readonly HashSet<IDisposable> tracked = new HashSet<IDisposable>(new ReferenceComparer());
+        HashSet<IDisposable> borrowed;
         int state;
 
         public void ThrowIfDisposed()
@@ -45,9 +46,14 @@ namespace VContainer.Internal
                         {
                             state = 2;
                             tracked.Clear();
+                            borrowed = null;
                             break;
                         }
                         disposable = disposables.Pop();
+                        if (!tracked.Contains(disposable))
+                        {
+                            continue;
+                        }
                     }
                     try
                     {
@@ -96,6 +102,10 @@ namespace VContainer.Internal
             {
                 if (state != 2)
                 {
+                    if (borrowed?.Contains(disposable) == true)
+                    {
+                        return;
+                    }
                     if (tracked.Add(disposable))
                     {
                         disposables.Push(disposable);
@@ -106,6 +116,34 @@ namespace VContainer.Internal
             // A creation already in flight must not leak after disposal completes.
             disposable.Dispose();
             throw new ObjectDisposedException(nameof(IObjectResolver));
+        }
+
+        public bool Contains(IDisposable instance) => tracked.Contains(instance);
+
+        public void Borrow(IReadOnlyList<IDisposable> instances)
+        {
+            borrowed = new HashSet<IDisposable>(instances, new ReferenceComparer());
+        }
+
+        public void BorrowFrom(CompositeDisposable source) => borrowed = source.borrowed;
+
+        public void TransferTo(CompositeDisposable destination, IReadOnlyList<IDisposable> instances)
+        {
+            var existing = destination.disposables.ToArray();
+            borrowed = borrowed ?? new HashSet<IDisposable>(new ReferenceComparer());
+            destination.borrowed = null;
+            destination.disposables.Clear();
+            foreach (var instance in instances)
+            {
+                tracked.Remove(instance);
+                borrowed.Add(instance);
+                destination.Add(instance);
+            }
+            // These objects existed before construction, so new dependents are released first.
+            for (var i = existing.Length - 1; i >= 0; i--)
+            {
+                destination.disposables.Push(existing[i]);
+            }
         }
 
         sealed class ReferenceComparer : IEqualityComparer<IDisposable>

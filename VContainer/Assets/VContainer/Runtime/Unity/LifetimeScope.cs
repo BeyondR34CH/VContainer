@@ -164,12 +164,20 @@ namespace VContainer.Unity
 
         public void Dispose()
         {
+            if (Container != null)
+            {
+                ScopeReplacement.GetScope(Container).ThrowIfReplacing();
+            }
             destroyOnDispose = true;
             DisposeCore();
         }
 
         public void DisposeCore()
         {
+            if (Container != null)
+            {
+                ScopeReplacement.GetScope(Container).ThrowIfReplacing();
+            }
             if (building)
             {
                 disposedDuringBuild = true;
@@ -238,14 +246,7 @@ namespace VContainer.Unity
 
         void BuildCore()
         {
-            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
-            {
-#if UNITY_6000_4_OR_NEWER
-                scopeName = $"{name} ({gameObject.GetEntityId()})";
-#else
-                scopeName = $"{name} ({gameObject.GetInstanceID()})";
-#endif
-            }
+            InitializeDiagnostics();
             if (Parent == null)
                 Parent = GetRuntimeParent();
 
@@ -279,6 +280,18 @@ namespace VContainer.Unity
             }
 
             AwakeWaitingChildren(this);
+        }
+
+        void InitializeDiagnostics()
+        {
+            if (VContainerSettings.DiagnosticsEnabled && string.IsNullOrEmpty(scopeName))
+            {
+#if UNITY_6000_4_OR_NEWER
+                scopeName = $"{name} ({gameObject.GetEntityId()})";
+#else
+                scopeName = $"{name} ({gameObject.GetInstanceID()})";
+#endif
+            }
         }
 
         void SetContainer(IObjectResolver container)

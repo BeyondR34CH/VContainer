@@ -51,3 +51,35 @@ Disposing a container directly also clears its `LifetimeScope.Container` referen
 A successful `Build` does not return an already disposed container. A child is attached to its parent only after its build callbacks succeed. If the parent starts disposal during construction, the child build fails and releases the candidate and its descendants. A built `LifetimeScope` cannot be built again until its existing container has been disposed. Failed builds clear any candidate container reference so that the scope can be retried with fresh owned resources.
 
 Code that previously kept using a child after disposing its parent must keep the parent alive or build an independent container instead. Explicitly disposing children before their parent remains supported.
+
+## Replacing a scope
+
+`ReplaceScope` creates a sibling, moves selected instances to it, then disposes the old scope and its descendants:
+
+```csharp
+var result = oldScope.ReplaceScope(new object[] { state, connection }, builder =>
+{
+    builder.Register<GameController>(Lifetime.Scoped);
+});
+var newScope = result.NewScope;
+foreach (var error in result.CleanupErrors)
+{
+    // Report failures while cleaning up the old scope.
+}
+```
+
+A root is replaced by another independent root. A child keeps the same parent and its position among siblings. The operation does not change the parent used by unrelated scope creation and does not move the old scope's children.
+
+Select existing `IDisposable` objects directly owned by the old scope. This includes explicitly owned instances that have never been resolved, and scoped instances created in the old scope from inherited registrations. Borrowed instances, parent-owned singletons, objects owned by children, and non-disposable values cannot be selected. Selection never invokes a factory to create an object. Repeated selections of the same object are merged by reference identity.
+
+Selected objects retain their service mappings, keys and collection order. Each transferred registration becomes a fixed instance shared with the new scope's descendants, even if it was originally scoped. Its old factory is not retained or invoked. Other lazy factories and registrations are not copied; register what the new scope needs in the installation callback. New registrations that conflict with transferred service/key mappings or their collection entry points are rejected before commit.
+
+The new scope only borrows selected objects while being built, including while build callbacks resolve them. Preparation or construction failure leaves ownership with the old scope and cleans up the candidate and its descendants. Build and rollback failures are reported together. These guarantees do not undo side effects in user callbacks or external systems.
+
+After successful construction, ownership and the parent registration change without running user callbacks. Transferred instances are released after the new scope's other resources, so newly built dependents can use them during cleanup. Cleanup then releases the old scope's remaining resources and descendants. Cleanup failures are returned in `CleanupErrors`; they do not roll back or hide `NewScope`. Disposal and another replacement of the source or its ancestors are rejected while replacement is in progress. During old-scope cleanup the new scope is protected as well, so callbacks cannot dispose it before the result is returned. Coordinate replacement with concurrent use of the participating scopes.
+
+The caller selects the complete set of objects that must remain alive. VContainer does not migrate an object's dependency graph: references to resources left in the old scope become invalid when those resources are disposed.
+
+For Unity scopes, use `LifetimeScope.Replace` or `Replace<TScope>` instead of calling the container extension. These methods create and explicitly build an inactive GameObject, preserving the container parent. A registered project root remains registered and persistent. The replacement is activated after commit if the old GameObject was active; it does not use `autoRun` to build again. The old GameObject and its descendant scopes are cleaned up through normal container disposal. Construction failures destroy the newly created candidate GameObject, while keeping the old scope usable.
+
+`ScopeReplacementResult<TScope>` carries the new Unity scope and cleanup errors. Exceptions propagated by activation or waiting-child initialization are also included after commit. Unity handles exceptions from `Awake` and other engine callbacks through its normal logging behavior; those external effects are not a rollback boundary.

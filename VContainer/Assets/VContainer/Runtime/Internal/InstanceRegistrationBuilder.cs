@@ -7,6 +7,8 @@ namespace VContainer.Internal
     sealed class InstanceRegistrationBuilder : RegistrationBuilder
     {
         readonly object implementationInstance;
+        internal object Instance => implementationInstance;
+        internal bool OwnsInstance => ownership == InstanceOwnership.Container;
         readonly InstanceOwnership ownership;
         int ownershipTaken;
 

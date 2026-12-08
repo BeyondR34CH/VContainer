@@ -16,7 +16,7 @@
 - [x] 核对当前注册、解析、构建、释放、Unity 根域及生成器交付实现。
 - [x] 按已确定方向整理工作包、边界与验收要求。
 - [x] W1：构建与释放保障、显式托管实例。
-- [ ] W2：统一父子域所有权。
+- [x] W2：统一父子域所有权。
 - [ ] W3：平级域整体替换。
 - [ ] W4：运行时根域设置与固定配置资源。
 - [ ] W5：Unity 6 与生成器包内交付。
@@ -35,11 +35,22 @@
 
 ### W2 执行记录（2026-12-08）
 
-- 分支：`codex/vcontainer-w2-scope-ownership`，基于 W1 已合入的 `809ea1d`；实现与回归已完成，[PR #2](https://github.com/BeyondR34CH/VContainer/pull/2) 等待维护者验收，CI 结果随 PR 记录。
+- 分支：`codex/vcontainer-w2-scope-ownership`，基于 W1 已合入的 `809ea1d`；[PR #2](https://github.com/BeyondR34CH/VContainer/pull/2) 检查通过，维护者确认后 squash 合入 `a4c21ab`，验收记录保留在 PR 中。
 - 纯 C# 与 Unity 域统一按容器关系管理子域；成功构建后登记，提前释放后解除登记，父域按兄弟逆创建顺序递归清理。子域回调重入父域释放时，父域资源等待当前子域清理完成。
 - 构建中父域释放时，候选子域不能成功发布，并回滚其资源与后代；既有 LifetimeScope 的失败构建保留 GameObject 以便重试。未改动 CreateChild 通过 Awake 触发构建时的 Unity 异常传播行为。
 - .NET：新增 10 项行为回归，完整测试 119 项通过；首批 7 项在修改前失败，另覆盖并发子域构建的完整登记。
 - Unity：隔离的 Unity 6000.0.76f1 工程运行本仓测试并引用本仓包，Play Mode 194 项通过、0 失败、1 项上游既有忽略；Edit Mode 新增的重入释放用例 1 项通过。显式 Dispose 的销毁请求在容器完成清理后处理，避免编辑模式提前销毁。可选 UniTask/ECS 集成与 Player 构建尚未验证。
+
+### W3 执行记录（2026-12-08）
+
+- 分支：`codex/vcontainer-w3-scope-replacement`，基于 W2 已合入的 `a4c21ab`；独立实施平级域整体替换。
+- 移交项按对象身份指定，限定为旧域直接承担释放责任的现有 `IDisposable` 实例；重复指定去重。借用实例与非释放对象不参与释放责任转交。
+- 沿用的服务映射保留 key 与集合顺序，在新域中表达为固定实例，后续子域也取得同一对象；原工厂不会随对象迁移。构建期间保护源域及祖先免于重入释放或替换。
+- Unity 替换候选显式构建并沿用原容器父域，不借助默认父域栈。运行时根引用的提交切换与 W3 一并处理，Settings 公开设置及 Resources 迁移仍在 W4 实施。
+- 已实现 `IObjectResolver.ReplaceScope` 扩展与 `LifetimeScope.Replace` / `Replace<TScope>`，统一返回 `ScopeReplacementResult<TScope>`。提交前失败回滚候选，提交后的旧域清理异常通过 `CleanupErrors` 返回，保留 `NewScope`。
+- 移交对象在新域创建的依赖之后释放；构建期候选后代只借用移交对象。继承 Scoped 注册移交时抑制集合中的祖先原项，连续替换仍保留映射来源标识，不持有原工厂闭包。
+- .NET：完整测试 136 项通过，新增 17 项行为用例。Unity 6000.0.76f1 隔离工程引用本仓包：Play Mode 220 项通过、0 失败、1 项上游既有忽略，新增 9 项替换用例；Edit Mode 1 项通过。`git diff --check` 通过。
+- Unity 验证包含实际场景卸载、已登记根域持久化、普通域原场景归属、被提前销毁的候选回滚及 Unity 域内纯 C# 子域替换。可选 UniTask/ECS 集成与 Player 构建尚未验证，Unity 6 CI 矩阵仍在 W5 落实。
 
 ## W1：构建、释放与托管实例
 
