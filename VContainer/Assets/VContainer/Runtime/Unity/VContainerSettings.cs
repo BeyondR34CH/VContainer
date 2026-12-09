@@ -121,17 +121,16 @@ namespace VContainer.Unity
                 }
                 var autoRun = candidate.autoRun;
                 candidate.autoRun = false;
-                candidate.Build(null);
-                candidate.ValidateRoot();
-                rootLifetimeScopeInstance = candidate;
                 if (Application.isPlaying)
                 {
                     DontDestroyOnLoad(candidate.gameObject);
                 }
+                candidate.BuildRoot();
+                candidate.ValidateRoot();
+                rootLifetimeScopeInstance = candidate;
                 candidate.gameObject.SetActive(true);
                 candidate.autoRun = autoRun;
                 candidate.ValidateRoot();
-                return candidate;
             }
             catch (Exception buildException)
             {
@@ -152,6 +151,8 @@ namespace VContainer.Unity
             {
                 creatingRoot = false;
             }
+            LifetimeScope.AwakeWaitingChildren(candidate);
+            return candidate;
         }
 
         public bool IsRootLifetimeScopeInstance(LifetimeScope lifetimeScope)

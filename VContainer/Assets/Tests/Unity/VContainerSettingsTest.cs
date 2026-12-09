@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using VContainer.Unity;
 
@@ -11,6 +12,12 @@ namespace VContainer.Tests.Unity
     public class ConfiguredRootTestScope : LifetimeScope
     {
         public static Action<IContainerBuilder> Installation;
+        protected override void Configure(IContainerBuilder builder) => Installation?.Invoke(builder);
+    }
+
+    public class WaitingChildTestScope : LifetimeScope
+    {
+        public Action<IContainerBuilder> Installation;
         protected override void Configure(IContainerBuilder builder) => Installation?.Invoke(builder);
     }
 
@@ -254,6 +261,121 @@ namespace VContainer.Tests.Unity
             var root = settings.GetOrCreateRootLifetimeScopeInstance();
             scopes.Add(root);
             Assert.That(root.Container, Is.Not.Null);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void WaitingChildFailureDoesNotRollBackItsBuiltParent(bool configuredRoot)
+        {
+            var childObject = new GameObject("Waiting child");
+            childObject.SetActive(false);
+            var child = childObject.AddComponent<WaitingChildTestScope>();
+            scopes.Add(child);
+            child.parentReference = ParentReference.Create<ConfiguredRootTestScope>();
+            var childResource = new Resource();
+            child.Installation = builder =>
+            {
+                builder.RegisterInstance(childResource, InstanceOwnership.Container);
+                builder.RegisterBuildCallback(_ => throw new InvalidOperationException("child build"));
+            };
+            childObject.SetActive(true);
+            Assert.That(child.Container, Is.Null);
+
+            var siblingObject = new GameObject("Successful waiting child");
+            siblingObject.SetActive(false);
+            var sibling = siblingObject.AddComponent<WaitingChildTestScope>();
+            scopes.Add(sibling);
+            sibling.parentReference = ParentReference.Create<ConfiguredRootTestScope>();
+            var siblingResource = new Resource();
+            sibling.Installation = builder => builder.RegisterDisposeCallback(_ => siblingResource.Dispose());
+            siblingObject.SetActive(true);
+            Assert.That(sibling.Container, Is.Null);
+
+            var prefab = CreatePrefab();
+            var parentResource = new Resource();
+            LifetimeScope parent = null;
+            ConfiguredRootTestScope.Installation = builder =>
+            {
+                builder.RegisterInstance(parentResource, InstanceOwnership.Container);
+                builder.RegisterBuildCallback(container =>
+                {
+                    parent = container.Resolve<LifetimeScope>();
+                    if (configuredRoot) scopes.Add(parent);
+                });
+            };
+            if (configuredRoot)
+            {
+                Assert.Throws<InvalidOperationException>(() => settings.GetOrCreateRootLifetimeScopeInstance());
+            }
+            else
+            {
+                settings.RootLifetimeScope = null;
+                Assert.Throws<InvalidOperationException>(() => prefab.Build(null));
+            }
+
+            Assert.That(parent.Container, Is.Not.Null);
+            Assert.That(parent.Container.Resolve<Resource>(), Is.SameAs(parentResource));
+            Assert.That(parentResource.DisposeCount, Is.Zero);
+            Assert.That(child.Container, Is.Null);
+            Assert.That(childResource.DisposeCount, Is.EqualTo(1));
+            Assert.That(sibling.Container, Is.Not.Null);
+            Assert.That(sibling.Parent, Is.SameAs(parent));
+            Assert.That(siblingResource.DisposeCount, Is.Zero);
+            Assert.That(sibling.Container.Resolve<Resource>(), Is.SameAs(parentResource));
+            if (configuredRoot)
+            {
+                Assert.That(VContainerSettings.RootLifetimeScopeInstance, Is.SameAs(parent));
+                Assert.That(settings.GetOrCreateRootLifetimeScopeInstance(), Is.SameAs(parent));
+            }
+            parent.DisposeCore();
+            Assert.That(parentResource.DisposeCount, Is.EqualTo(1));
+            Assert.That(siblingResource.DisposeCount, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator ObjectsInstantiatedWhileBuildingPrefabRootSurviveSceneUnload()
+        {
+            var previousScene = SceneManager.GetActiveScene();
+            var scene = SceneManager.CreateScene("Configured root creation");
+            SceneManager.SetActiveScene(scene);
+            var prefab = CreatePrefab();
+            SceneManager.MoveGameObjectToScene(prefab.gameObject, scene);
+            var objectPrefab = new GameObject("Object template");
+            SceneManager.MoveGameObjectToScene(objectPrefab, scene);
+            GameObject gameObject = null;
+            Transform component = null;
+            try
+            {
+                ConfiguredRootTestScope.Installation = builder => builder.RegisterBuildCallback(container =>
+                {
+                    var scope = container.Resolve<LifetimeScope>();
+                    Assert.That(VContainerSettings.RootLifetimeScopeInstance, Is.Null);
+                    Assert.That(scope.IsRoot, Is.False);
+                    gameObject = container.Instantiate(objectPrefab);
+                    component = container.Instantiate(objectPrefab.transform, Vector3.one, Quaternion.identity);
+                });
+                var root = settings.GetOrCreateRootLifetimeScopeInstance();
+                scopes.Add(root);
+
+                SceneManager.SetActiveScene(previousScene);
+                yield return SceneManager.UnloadSceneAsync(scene);
+
+                Assert.That(root != null, Is.True);
+                Assert.That(gameObject != null, Is.True);
+                Assert.That(component != null, Is.True);
+                Assert.That(gameObject.transform.parent, Is.Null);
+                Assert.That(component.parent, Is.Null);
+                Assert.That(gameObject.scene, Is.EqualTo(root.gameObject.scene));
+                Assert.That(component.gameObject.scene, Is.EqualTo(root.gameObject.scene));
+            }
+            finally
+            {
+                SceneManager.SetActiveScene(previousScene);
+                if (gameObject != null) UnityEngine.Object.DestroyImmediate(gameObject);
+                if (component != null) UnityEngine.Object.DestroyImmediate(component.gameObject);
+                if (objectPrefab != null) UnityEngine.Object.DestroyImmediate(objectPrefab);
+                if (scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
+            }
         }
 
         [Test]

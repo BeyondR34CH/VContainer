@@ -42,7 +42,7 @@ namespace VContainer.Unity
             WaitingList.Remove(lifetimeScope);
         }
 
-        static void AwakeWaitingChildren(LifetimeScope awakenParent)
+        internal static void AwakeWaitingChildren(LifetimeScope awakenParent)
         {
             if (WaitingList.Count <= 0) return;
 
