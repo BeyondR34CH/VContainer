@@ -84,6 +84,13 @@ namespace VContainer.Unity
         public static LifetimeScope Create(IInstaller installer = null, string name = null)
             => Create<LifetimeScope>(installer, name);
 
+        public static TScope Create<TScope>(string name)
+            where TScope : LifetimeScope
+            => Create<TScope>((IInstaller)null, name);
+
+        public static LifetimeScope Create(string name)
+            => Create((IInstaller)null, name);
+
         public static TScope Create<TScope>(Action<IContainerBuilder> configuration, string name = null)
             where TScope : LifetimeScope
             => Create<TScope>(new ActionInstaller(configuration), name);

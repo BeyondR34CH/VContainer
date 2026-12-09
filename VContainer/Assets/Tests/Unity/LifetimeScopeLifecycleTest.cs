@@ -81,14 +81,18 @@ namespace VContainer.Tests.Unity
         [Test]
         public void TypedChildrenUseTypeNamesUnlessANameIsSupplied()
         {
-            var parent = LifetimeScope.Create<ScopeApiTestScope>(name: "Named parent");
+            var parent = LifetimeScope.Create<ScopeApiTestScope>("Named parent");
             scopes.Add(parent);
+            var untypedRoot = LifetimeScope.Create("Untyped root");
+            scopes.Add(untypedRoot);
             var child = parent.CreateChild<ScopeApiTestScope>();
             var named = parent.CreateChild<ScopeApiTestScope>("Named child");
             var untyped = parent.CreateChild("Untyped child");
             var defaultUntyped = parent.CreateChild();
 
             Assert.That(parent.name, Is.EqualTo("Named parent"));
+            Assert.That(untypedRoot.name, Is.EqualTo("Untyped root"));
+            Assert.That(untypedRoot.Container.Resolve<LifetimeScope>(), Is.SameAs(untypedRoot));
             Assert.That(child.name, Is.EqualTo(nameof(ScopeApiTestScope)));
             Assert.That(named.name, Is.EqualTo("Named child"));
             Assert.That(untyped.name, Is.EqualTo("Untyped child"));
