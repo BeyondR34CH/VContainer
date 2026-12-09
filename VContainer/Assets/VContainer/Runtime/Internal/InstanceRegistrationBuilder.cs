@@ -7,19 +7,15 @@ namespace VContainer.Internal
     sealed class InstanceRegistrationBuilder : RegistrationBuilder
     {
         readonly object implementationInstance;
-        readonly InstanceOwnership ownership;
+        readonly Ownership ownership;
         int ownershipTaken;
 
-        public InstanceRegistrationBuilder(object implementationInstance, InstanceOwnership ownership = InstanceOwnership.External)
+        public InstanceRegistrationBuilder(object implementationInstance, Ownership ownership = Ownership.External)
             : base(implementationInstance.GetType(), Lifetime.Singleton)
         {
-            if (ownership != InstanceOwnership.External && ownership != InstanceOwnership.Container)
+            if (ownership != Ownership.External && ownership != Ownership.Container)
             {
                 throw new ArgumentOutOfRangeException(nameof(ownership));
-            }
-            if (ownership == InstanceOwnership.Container && !(implementationInstance is IDisposable))
-            {
-                throw new ArgumentException("An owned instance must implement IDisposable.", nameof(implementationInstance));
             }
             this.implementationInstance = implementationInstance;
             this.ownership = ownership;
@@ -27,7 +23,7 @@ namespace VContainer.Internal
 
         public IDisposable TakeOwnership()
         {
-            if (ownership == InstanceOwnership.External)
+            if (ownership == Ownership.External)
             {
                 return null;
             }
@@ -35,7 +31,7 @@ namespace VContainer.Internal
             {
                 throw new InvalidOperationException("An owning instance registration can only be built once.");
             }
-            return (IDisposable)implementationInstance;
+            return implementationInstance as IDisposable;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

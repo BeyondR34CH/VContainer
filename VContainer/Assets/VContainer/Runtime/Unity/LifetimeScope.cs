@@ -67,11 +67,12 @@ namespace VContainer.Unity
         static readonly Stack<IInstaller> GlobalExtraInstallers = new Stack<IInstaller>();
         static readonly object SyncRoot = new object();
 
-        public static LifetimeScope Create(IInstaller installer = null, string name = null)
+        public static TScope Create<TScope>(IInstaller installer = null, string name = null)
+            where TScope : LifetimeScope
         {
-            var gameObject = new GameObject(name ?? "LifetimeScope");
+            var gameObject = new GameObject(name ?? typeof(TScope).Name);
             gameObject.SetActive(false);
-            var newScope = gameObject.AddComponent<LifetimeScope>();
+            var newScope = gameObject.AddComponent<TScope>();
             if (installer != null)
             {
                 newScope.localExtraInstallers.Add(installer);
@@ -79,6 +80,13 @@ namespace VContainer.Unity
             gameObject.SetActive(true);
             return newScope;
         }
+
+        public static LifetimeScope Create(IInstaller installer = null, string name = null)
+            => Create<LifetimeScope>(installer, name);
+
+        public static TScope Create<TScope>(Action<IContainerBuilder> configuration, string name = null)
+            where TScope : LifetimeScope
+            => Create<TScope>(new ActionInstaller(configuration), name);
 
         public static LifetimeScope Create(Action<IContainerBuilder> configuration, string name = null)
             => Create(new ActionInstaller(configuration), name);
@@ -370,7 +378,7 @@ namespace VContainer.Unity
         public TScope CreateChild<TScope>(IInstaller installer = null, string childScopeName = null)
             where TScope : LifetimeScope
         {
-            var childGameObject = new GameObject(childScopeName ?? "LifetimeScope (Child)");
+            var childGameObject = new GameObject(childScopeName ?? typeof(TScope).Name);
             childGameObject.SetActive(false);
             childGameObject.transform.SetParent(transform, false);
 
@@ -385,14 +393,21 @@ namespace VContainer.Unity
         }
 
         public LifetimeScope CreateChild(IInstaller installer = null, string childScopeName = null)
-            => CreateChild<LifetimeScope>(installer, childScopeName);
+            => CreateChild<LifetimeScope>(installer, childScopeName ?? "LifetimeScope (Child)");
+
+        public TScope CreateChild<TScope>(string childScopeName)
+            where TScope : LifetimeScope
+            => CreateChild<TScope>((IInstaller)null, childScopeName);
+
+        public LifetimeScope CreateChild(string childScopeName)
+            => CreateChild((IInstaller)null, childScopeName);
 
         public TScope CreateChild<TScope>(Action<IContainerBuilder> installation, string childScopeName = null)
             where TScope : LifetimeScope
             => CreateChild<TScope>(new ActionInstaller(installation), childScopeName);
 
         public LifetimeScope CreateChild(Action<IContainerBuilder> installation, string childScopeName = null)
-            => CreateChild<LifetimeScope>(new ActionInstaller(installation), childScopeName);
+            => CreateChild(new ActionInstaller(installation), childScopeName);
 
         public TScope CreateChildFromPrefab<TScope>(TScope prefab, IInstaller installer = null)
             where TScope : LifetimeScope

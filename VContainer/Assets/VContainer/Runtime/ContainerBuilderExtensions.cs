@@ -75,7 +75,7 @@ namespace VContainer
         public static RegistrationBuilder RegisterInstance<TInterface>(
             this IContainerBuilder builder,
             TInterface instance,
-            InstanceOwnership ownership)
+            Ownership ownership)
             => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(typeof(TInterface));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -83,7 +83,7 @@ namespace VContainer
             this IContainerBuilder builder,
             object instance,
             Type implementationType,
-            InstanceOwnership ownership)
+            Ownership ownership)
             => builder.Register(new InstanceRegistrationBuilder(instance, ownership)).As(implementationType);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

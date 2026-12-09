@@ -1,6 +1,6 @@
 namespace VContainer
 {
-    public enum InstanceOwnership
+    public enum Ownership
     {
         External,
         Container

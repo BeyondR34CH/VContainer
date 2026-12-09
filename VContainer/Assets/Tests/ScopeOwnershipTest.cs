@@ -47,7 +47,7 @@ namespace VContainer.Tests
         {
             var resource = new Resource();
             var root = new ContainerBuilder().Build();
-            var first = root.CreateScope(b => b.RegisterInstance(resource, InstanceOwnership.Container));
+            var first = root.CreateScope(b => b.RegisterInstance(resource, Ownership.Container));
             var second = root.CreateScope();
 
             first.Dispose();
@@ -115,7 +115,7 @@ namespace VContainer.Tests
             root.CreateScope(b => b.RegisterDisposeCallback(_ => order.Add("sibling")));
             var child = root.CreateScope(b =>
             {
-                b.RegisterInstance(new Resource(() => order.Add("child resource")), InstanceOwnership.Container);
+                b.RegisterInstance(new Resource(() => order.Add("child resource")), Ownership.Container);
                 b.RegisterDisposeCallback(_ =>
                 {
                     order.Add("child callback");
@@ -140,7 +140,7 @@ namespace VContainer.Tests
 
             Assert.Throws<ObjectDisposedException>(() => root.CreateScope(b =>
             {
-                b.RegisterInstance(resource, InstanceOwnership.Container);
+                b.RegisterInstance(resource, Ownership.Container);
                 b.RegisterBuildCallback(container =>
                 {
                     candidate = container;
@@ -159,7 +159,7 @@ namespace VContainer.Tests
             var root = new ContainerBuilder().Build();
             Assert.Throws<InvalidOperationException>(() => root.CreateScope(b => b.RegisterBuildCallback(child =>
             {
-                child.CreateScope(grandchild => grandchild.RegisterInstance(resource, InstanceOwnership.Container));
+                child.CreateScope(grandchild => grandchild.RegisterInstance(resource, Ownership.Container));
                 throw new InvalidOperationException("build");
             })));
 
@@ -188,7 +188,7 @@ namespace VContainer.Tests
             var resource = new Resource(() => order.Add("child resource"));
             var child = root.CreateScope(b =>
             {
-                b.RegisterInstance(resource, InstanceOwnership.Container);
+                b.RegisterInstance(resource, Ownership.Container);
                 b.RegisterDisposeCallback(_ =>
                 {
                     order.Add("child callback");
@@ -214,7 +214,7 @@ namespace VContainer.Tests
             root.CreateScope(builder => capturedBuilder = (ScopedContainerBuilder)builder);
             root.Dispose();
             var resource = new Resource();
-            capturedBuilder.RegisterInstance(resource, InstanceOwnership.Container);
+            capturedBuilder.RegisterInstance(resource, Ownership.Container);
 
             Assert.Throws<ObjectDisposedException>(() => capturedBuilder.Build());
 
@@ -229,7 +229,7 @@ namespace VContainer.Tests
             Parallel.For(0, resources.Length, i =>
             {
                 resources[i] = new Resource();
-                root.CreateScope(b => b.RegisterInstance(resources[i], InstanceOwnership.Container));
+                root.CreateScope(b => b.RegisterInstance(resources[i], Ownership.Container));
             });
 
             root.Dispose();

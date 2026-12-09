@@ -209,7 +209,7 @@ namespace VContainer.Tests.Unity
         {
             var root = CreateUnbuilt(false);
             var resource = new Resource();
-            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, InstanceOwnership.Container)))
+            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, Ownership.Container)))
             {
                 root.Build(null);
             }
@@ -275,7 +275,7 @@ namespace VContainer.Tests.Unity
             var childResource = new Resource();
             child.Installation = builder =>
             {
-                builder.RegisterInstance(childResource, InstanceOwnership.Container);
+                builder.RegisterInstance(childResource, Ownership.Container);
                 builder.RegisterBuildCallback(_ => throw new InvalidOperationException("child build"));
             };
             childObject.SetActive(true);
@@ -296,7 +296,7 @@ namespace VContainer.Tests.Unity
             LifetimeScope parent = null;
             ConfiguredRootTestScope.Installation = builder =>
             {
-                builder.RegisterInstance(parentResource, InstanceOwnership.Container);
+                builder.RegisterInstance(parentResource, Ownership.Container);
                 builder.RegisterBuildCallback(container =>
                 {
                     parent = container.Resolve<LifetimeScope>();
@@ -395,7 +395,7 @@ namespace VContainer.Tests.Unity
             var resource = new Resource();
             ConfiguredRootTestScope.Installation = builder =>
             {
-                builder.RegisterInstance(resource, InstanceOwnership.Container);
+                builder.RegisterInstance(resource, Ownership.Container);
                 builder.RegisterBuildCallback(container =>
                     UnityEngine.Object.DestroyImmediate(container.Resolve<LifetimeScope>().gameObject));
             };

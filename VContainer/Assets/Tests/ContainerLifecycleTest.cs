@@ -9,7 +9,9 @@ namespace VContainer.Tests
     [TestFixture]
     public class ContainerLifecycleTest
     {
-        sealed class Resource : IDisposable
+        interface IResource { }
+
+        sealed class Resource : IResource, IDisposable
         {
             readonly Action onDispose;
             public int DisposeCount { get; private set; }
@@ -125,9 +127,9 @@ namespace VContainer.Tests
             var resource = new Resource();
             var parent = new ContainerBuilder().Build();
             var builder = new ContainerBuilder();
-            builder.RegisterInstance(resource, InstanceOwnership.Container);
+            builder.RegisterInstance(resource, Ownership.Container);
             var container = child
-                ? parent.CreateScope(scope => scope.RegisterInstance(resource, InstanceOwnership.Container))
+                ? parent.CreateScope(scope => scope.RegisterInstance(resource, Ownership.Container))
                 : builder.Build();
 
             Assert.That(resource.DisposeCount, Is.Zero);
@@ -142,10 +144,50 @@ namespace VContainer.Tests
         {
             var resource = new Resource();
             var builder = new ContainerBuilder();
-            builder.RegisterInstance(resource, InstanceOwnership.Container);
+            builder.RegisterInstance(resource, Ownership.Container);
 
             Assert.That(resource.DisposeCount, Is.Zero);
             resource.Dispose();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ContainerOwnershipAcceptsInstancesWithoutDisposal(bool explicitType)
+        {
+            var instance = new object();
+            var builder = new ContainerBuilder();
+            if (explicitType) builder.RegisterInstance(instance, typeof(object), Ownership.Container);
+            else builder.RegisterInstance(instance, Ownership.Container);
+
+            var container = builder.Build();
+            Assert.That(container.Resolve<object>(), Is.SameAs(instance));
+            Assert.DoesNotThrow(() => container.Dispose());
+        }
+
+        [Test]
+        public void OwnedInstanceUsesItsRuntimeDisposalCapability()
+        {
+            var resource = new Resource();
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance<IResource>(resource, Ownership.Container);
+
+            builder.Build().Dispose();
+
+            Assert.That(resource.DisposeCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void NonDisposableOwnedInstanceDoesNotPreventBuildRollback()
+        {
+            var resource = new Resource();
+            var failure = new InvalidOperationException("build");
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(new object(), Ownership.Container);
+            builder.RegisterInstance(resource, Ownership.Container);
+            builder.RegisterBuildCallback(_ => throw failure);
+
+            Assert.That(Assert.Throws<InvalidOperationException>(() => builder.Build()), Is.SameAs(failure));
+            Assert.That(resource.DisposeCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -171,7 +213,7 @@ namespace VContainer.Tests
         {
             var resource = new Resource();
             var builder = new ContainerBuilder();
-            builder.RegisterInstance(resource, InstanceOwnership.Container);
+            builder.RegisterInstance(resource, Ownership.Container);
             builder.Register(new FailingRegistration());
 
             Assert.Throws<InvalidOperationException>(() => builder.Build());
@@ -192,7 +234,7 @@ namespace VContainer.Tests
             var build = new InvalidOperationException("build");
             var resource = new Resource(() => throw cleanup);
             var builder = new ContainerBuilder();
-            builder.RegisterInstance(resource, InstanceOwnership.Container);
+            builder.RegisterInstance(resource, Ownership.Container);
             builder.RegisterBuildCallback(_ => throw build);
 
             var error = Assert.Throws<AggregateException>(() => builder.Build());
@@ -206,7 +248,7 @@ namespace VContainer.Tests
         {
             var resource = new Resource();
             var builder = new ContainerBuilder();
-            var registration = builder.RegisterInstance(resource, InstanceOwnership.Container);
+            var registration = builder.RegisterInstance(resource, Ownership.Container);
             var container = builder.Build();
             var other = new ContainerBuilder();
             other.Register(registration);
@@ -224,8 +266,8 @@ namespace VContainer.Tests
         {
             var resource = new Resource();
             var builder = new ContainerBuilder();
-            builder.RegisterInstance(resource, InstanceOwnership.Container).As<IDisposable>().AsSelf();
-            builder.RegisterInstance(resource, typeof(Resource), InstanceOwnership.Container).Keyed("alias");
+            builder.RegisterInstance(resource, Ownership.Container).As<IDisposable>().AsSelf();
+            builder.RegisterInstance(resource, typeof(Resource), Ownership.Container).Keyed("alias");
             builder.Register(_ => resource, Lifetime.Scoped).Keyed("scoped");
             var container = builder.Build();
 
@@ -244,11 +286,11 @@ namespace VContainer.Tests
             var previous = new Resource();
             var fresh = new Resource();
             var original = new ContainerBuilder();
-            var reused = original.RegisterInstance(previous, InstanceOwnership.Container);
+            var reused = original.RegisterInstance(previous, Ownership.Container);
             var owner = original.Build();
             var builder = new ContainerBuilder();
             if (reusedFirst) builder.Register(reused);
-            builder.RegisterInstance(fresh, InstanceOwnership.Container);
+            builder.RegisterInstance(fresh, Ownership.Container);
             if (!reusedFirst) builder.Register(reused);
 
             Assert.Throws<InvalidOperationException>(() => builder.Build());
