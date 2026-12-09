@@ -2,13 +2,13 @@
 title: Lifetime Overview
 ---
 
-- Singleton : Single instance for all containers.
+- Singleton : Single instance per registration, shared with child containers.
   - Same type cannot be registered in the same container.
 - Transient : Instance per resolving.
 - Scoped    : Instance per `LifetimeScope`.
   - If LifetimeScope is single, similar to Singleton.
   - If you create a LifetimeScope child, the instance will be different for each child.
-  - When LifetimeScope is destroyed, its references are released and it calls all the registered `IDisposable`.
+  - When LifetimeScope is destroyed, it releases its references and disposes the instances it owns.
 
 ## Lifetime with Parent/Child relationship
 
@@ -21,7 +21,7 @@ it has following behaviours:
 - For `Lifetime.Singleton`
   - Basically, always returns the same instance.
   - If parent and child have the same type, it returns the instance with the closest scope.
-  - When a `LifetimeScope` is destroyed, objects with `IDisposable` implemented are called `Dispose()`.
+  - Disposing the scope that owns the registration disposes its created `IDisposable` instance. Disposing a child does not dispose a singleton owned by its parent.
 - For `LifeTime.Transient`
   - Instance creating for each resolving.
   - If parent and child have the same registration, the child will create its own instance.
@@ -29,7 +29,9 @@ it has following behaviours:
   - Instance will be different for each child.
       - If same child, returns same instance.
   - If parent and child have the same registration, the child will create its own instance.
-  - When a `LifetimeScope` is destroyed, objects with `IDisposable` implemented are called `Dispose()`.
+  - Disposing a scope disposes its created `IDisposable` instances.
+
+`RegisterInstance` borrows its instance by default. Use `InstanceOwnership.Container` to transfer disposal responsibility to the registering container, including when the instance is never resolved. See [Register instance](../registering/register-type#register-instance).
 
 :::caution
 If the scene is alive and only `LifetimeScope` is destroyed, MonoBehaviours registered as `Lifetime.Scoped` are not automatically destroyed.
