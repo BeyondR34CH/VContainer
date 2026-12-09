@@ -61,6 +61,10 @@ jobs:
           echo "is-branch-created=${{ inputs.dry-run }}" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
         
       - uses: ruby/setup-ruby@v1
         with:
@@ -69,6 +73,9 @@ jobs:
       - name: Update version number ${{ steps.configure.outputs.git-tag }}
         run: |
           ruby .github/update_version_number.rb ${{ steps.configure.outputs.git-tag }}
+
+      - name: Synchronize packaged source generator
+        run: dotnet build -c Release ./VContainer.SourceGenerator -t:CopyToUnityPackage
           
       - name: Check update on git
         id: check_update

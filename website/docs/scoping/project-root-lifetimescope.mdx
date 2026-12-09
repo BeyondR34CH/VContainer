@@ -34,14 +34,8 @@ Dispose a scope explicitly before destroying a GameObject that has never been ac
 
 ![](assets/screenshot_vcontainersettings_collapse.png)
 
-The menu creates or migrates the asset to `Assets/VContainer/Resources/VContainerSettings.asset`. Runtime loading uses `Resources.Load<VContainerSettings>("VContainerSettings")`; Settings are no longer registered in Preloaded Assets. With no asset, optional settings use their defaults and scopes remain usable.
+The menu creates the asset at `Assets/VContainer/Resources/VContainerSettings.asset`, or selects the Settings already at that path. Runtime loading uses `Resources.Load<VContainerSettings>("VContainerSettings")`. Keep this Resources key unique and leave Settings out of Preloaded Assets. Existing assets and their references must be arranged manually. With no asset, optional settings use their defaults and scopes remain usable.
 
 A configured prefab with `autoRun` enabled is created before the first scene loads. `GetOrCreateRootLifetimeScopeInstance()` also creates it explicitly when needed. The clone is built as an independent scope while inactive, and is registered only after construction succeeds. It is then made persistent and activated without building twice. Failed construction cleans up the candidate, restores the prefab's active state, and leaves root creation available for retry. Reentrant root creation is rejected rather than publishing a partially built root.
 
 Runtime root registration and the Settings cache reset when a new Play session starts, including when Domain Reload is disabled. Enabling, disabling or reimporting another Settings asset does not take over the singleton or clear a registered runtime root.
-
-## Migrating existing settings
-
-Run **Assets → Create → VContainer → VContainer Settings** with the existing asset selected. A single existing candidate can be migrated without selecting it. The asset is moved through AssetDatabase so its GUID and references are preserved. If several candidates exist, select the one to migrate; an occupied destination or another asset using the same Resources key must be resolved first. A non-Settings asset can also conflict with that key.
-
-Migration removes only `VContainerSettings` entries from Preloaded Assets and preserves unrelated entries. It never runs automatically on package import. Play Mode and Player build validation report remaining resource-key conflicts or unmigrated settings. The old `LoadInstanceFromPreloadAssets` API is removed; editor creation is now provided by `VContainer.Editor.VContainerSettingsEditor.CreateAsset`.

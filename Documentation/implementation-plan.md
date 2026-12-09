@@ -18,7 +18,7 @@
 - [x] W1：构建与释放保障、显式托管实例。
 - [x] W2：统一父子域所有权。
 - [ ] W3：平级域整体替换（已搁置，保留分支与 PR 记录）。
-- [ ] W4：运行时根域设置与固定配置资源。
+- [x] W4：运行时根域设置与固定配置资源。
 - [ ] W5：Unity 6 与生成器包内交付。
 - [ ] W6：完整回归、迁移说明和交付审阅。
 
@@ -44,15 +44,23 @@
 ### W3 搁置记录（2026-12-09）
 
 - 维护者认为现有 `CreateChild` 与 `RegisterInstance` 已能满足几乎所有需求，暂时搁置 W3。
-- 实现保留在 `codex/vcontainer-w3-scope-replacement` 分支与 [PR #3](https://github.com/BeyondR34CH/VContainer/pull/3)，不合入维护分支，也不作为后续步骤的依赖。下方 W3 方案仅保留作历史规划参考。
+- 实现保留在 `codex/vcontainer-w3-scope-replacement` 分支与 [PR #3](https://github.com/BeyondR34CH/VContainer/pull/3)，PR 使用 `deferred` label 标记，保留功能标题。暂不合入维护分支，也不作为后续步骤的依赖；下方 W3 方案仅保留作历史规划参考。
 
 ### W4 执行记录（2026-12-09）
 
-- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源；已提交 [PR #4](https://github.com/BeyondR34CH/VContainer/pull/4)，待检查与维护者验收，尚未合入。
+- 分支：`codex/vcontainer-w4-root-settings`，从已验收合入的 W2 基线 `a4c21ab` 独立实施根域设置与固定配置资源；[PR #4](https://github.com/BeyondR34CH/VContainer/pull/4) 检查通过，维护者于 2026-12-09 验收后 squash 合入 `1807370`。
 - `VContainerSettings.RootLifetimeScopeInstance` 只登记已构建独立根，无 Settings 资产或 Prefab 也可用；`Build(parent)` 显式指定本次父域，`Build(null)` 绕过默认父域。切换根引用不释放旧域，也不隐式持久化手动根；旧域清理按对象身份解除登记。
 - Settings 通过固定 Resources 键加载，不再由 OnEnable 或 Preloaded Assets 决定实例。Prefab 自动根先构建、后登记和激活；失败回滚候选。Editor 菜单在固定路径创建或保 GUID 迁移，检查同名资源键与目标冲突，保留无关预加载条目。
 - .NET 119 项通过。Unity 6000.0.76f1 隔离工程引用本仓包，Play Mode 206 项通过、0 失败；跳过 1 项上游既有忽略和 2 项仅面向 Windows Player 的启动用例。Edit Mode 11 项通过，包含 Domain Reload 开启和关闭时各两次真实进出 Play Mode。
 - Windows x64 Mono Player 实际构建并运行：12 项运行时根域用例、2 项 Resources 自动启动与跨场景持久化用例全部通过；预加载列表为空。Unity CLI 当前仅支持 Editor 测试模式，Player 使用 Editor 官方 `-runTests -testPlatform StandaloneWindows64` 命令执行。可选 UniTask/ECS、IL2CPP 与其他 Player 平台尚未验证；Unity 6 CI 矩阵仍在 W5 落实。
+
+### W5 执行记录（2026-12-09）
+
+- 分支：`codex/vcontainer-w5-unity6-generator`，基于 W4 已验收合入的 `1807370`；已提交 [PR #5](https://github.com/BeyondR34CH/VContainer/pull/5)，待检查与维护者验收。Unity 验证基线选用 `6000.0.76f1`，实施生成器包内交付与 Unity 6 测试配置。
+- 按维护者反馈收敛实现：删除新增的独立测试项目、PowerShell 脚本和包内生成器检查菜单及自动钩子。生成器用例并入 `VContainer.StandaloneTests`，构建与复制复用现有生成器 csproj。DLL 和 Settings 变更由使用方手动同步，不提供迁移功能；同步移除 W4 的 Settings 迁移与兼容检查，仅保留固定路径创建入口。
+- UPM 包保留单个增量生成器及稳定导入元数据，沿用正常构建和复制流程。移除为 DLL 二进制一致性添加的 `global.json`、`.gitattributes`、专用构建属性及 CI 比较；通过构建与行为测试验证，不要求不同构建的 DLL 逐字节相同。
+- [上一轮 CI](https://github.com/BeyondR34CH/VContainer/actions/runs/48137133744) 已通过：`StandaloneTests` 125 项、Edit Mode 8 项、Play Mode 208 项及 3 项预期跳过。移除二进制一致性约束后，以本机默认 SDK 正常构建复制 DLL，125 项 .NET 测试与 2 项 Unity 生成注入、反射回退测试通过，待 PR CI 复核。
+- Windows x64 IL2CPP Player、High stripping 已验证生成注入与反射回退 2 项通过，编译器 DLL 未在运行时加载。可选 UniTask/ECS、其他 Player 平台未验证；未执行发布。
 
 ## W1：构建、释放与托管实例
 
@@ -118,13 +126,12 @@
 
 配置资源改为固定资源键：
 
-- Editor 创建入口使用固定路径；迁移既有 Settings 时通过 AssetDatabase 移动并保留 GUID，不复制出另一份配置。发现多份候选或目标冲突时报告并要求明确选择。
+- Editor 创建入口使用固定路径，已有配置直接选中；不提供迁移、候选扫描或兼容处理，使用方手动同步原有资产。
 - Runtime 通过 `Resources.Load<VContainerSettings>("VContainerSettings")` 加载，不再依赖 Preloaded Assets 或由任意资产 OnEnable 抢占单例。缺失配置时保留默认功能；需要 Settings 实例的操作给出明确缺失提示，不在 Player 中生成持久资产。
-- 资源路径冲突需由 Editor 验证：不同 Resources 目录内的同名键也可能冲突。固定文件路径与运行时资源键的唯一性共同维护。
-- 迁移时只移除 Preloaded Assets 中对应的 VContainerSettings 条目，不影响其他预加载资产；不保留两套并行初始化来源。
+- 资源键唯一性和旧 Preloaded Assets 条目由使用方手动整理，不增加自动扫描或清理钩子。
 - 区分编辑模式配置访问与运行时根引用，关闭 Domain Reload 时重置运行状态；重新进入 Play Mode、配置重新导入或销毁，不应保留失效根域或错误清除新实例。
 
-验收包括无 Prefab 登记、重复或非法登记、根引用切换、旧根延迟销毁、缺失与重复配置、保留 GUID 的迁移、两种 Domain Reload 设置，以及实际 Player 的 Resources 加载与启动。
+验收包括无 Prefab 登记、重复或非法登记、根引用切换、旧根延迟销毁、缺失配置、固定路径创建、两种 Domain Reload 设置，以及实际 Player 的 Resources 加载与启动。
 
 ## W5：Unity 6 与生成器交付
 
@@ -132,11 +139,11 @@
 
 统一声明最低 Unity 6，并更新本仓 Unity 测试工程与 CI 验证范围。选定具体的 Unity 6 基线版本后记录；不把“Unity 6”解释为已经验证所有后续版本。
 
-生成器优先采用现有增量后端，先在选定 Unity 6 编译器中验证加载和输出，再将单一适用 DLL 随 UPM 包交付。提供可重复的构建与同步入口，产物、稳定 `.meta`、`RoslynAnalyzer` 标签、插件导入设置和源码版本一起核对。生成器不作为运行时程序集进入 Player。
+生成器采用现有增量后端，先在选定 Unity 6 编译器中验证加载和输出，再将单一适用 DLL 随 UPM 包交付。复用现有项目与工具完成构建、复制和验证，不另建测试项目或引入脚本运行时。产物、稳定 `.meta`、`RoslynAnalyzer` 标签、插件导入设置和源码版本一起核对。生成器不作为运行时程序集进入 Player。
 
-迁移检查要发现旧位置遗留的 analyzer，避免同一编译中重复加载。验证引用 VContainer 的程序集实际生成、编译和使用 injector，并保留不适合生成的类型的反射回退。不因 Unity 只交付一个后端而自动删除仍有独立 .NET 用途的代码或构建入口。
+迁移文档说明移除旧位置遗留的 analyzer，验证时检查重复加载；不为这项一次性迁移增加包内常驻检查。验证引用 VContainer 的程序集实际生成、编译和使用 injector，并保留不适合生成的类型的反射回退。不因 Unity 只交付一个后端而自动删除仍有独立 .NET 用途的代码或构建入口。
 
-验收包括干净包导入、增量编译、重复 analyzer 提示、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；源码和提交产物不一致应能被检查发现。
+验收包括干净包导入、增量编译、旧 analyzer 手动整理说明、生成与诊断用例、运行时注入，以及 Player 构建中的裁剪与加载结果。CI 覆盖维护分支、.NET 用例与选定 Unity 6 环境；不为 DLL 二进制一致性新增维护约束。
 
 ## W6：回归与交付
 

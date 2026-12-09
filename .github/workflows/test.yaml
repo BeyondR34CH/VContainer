@@ -2,13 +2,13 @@ name: Test
 
 on:
   push:
-    branches:
-    - "master"
-    - "beyondr34ch"
+    branches: [master, beyondr34ch]
   pull_request:
-    branches:
-    - "master"
-    - "beyondr34ch"
+    branches: [master, beyondr34ch]
+
+permissions:
+  contents: read
+  checks: write
 
 jobs:
   test-dotnet:
@@ -19,72 +19,34 @@ jobs:
       NUGET_XMLDOC_MODE: skip
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v3
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - run: dotnet test -c Debug ./tests/VContainer.StandaloneTests
+      - run: dotnet build -c Release ./VContainer.SourceGenerator.Roslyn3
 
   test-unity:
-    # The fork's Unity 6 matrix is introduced with the toolchain work package.
-    if: github.ref == 'refs/heads/master' || github.base_ref == 'master'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
-        unityVersion:
-        - 2021.1.4f1
-        - 2020.3.5f1
-        - 2019.4.25f1
-        - 2019.3.15f1
-        # feature: ['None', 'UniTask', 'ECS']
-        # feature: ['Default', 'UniTask', 'CodeGen']
-        feature: ['Default', 'UniTask']
-        include:
-        - unityVersion: 2021.1.4f1
-          license: UNITY_LICENSE_2021_1
-        - unityVersion: 2020.3.5f1
-          license: UNITY_LICENSE_2020_3
-        - unityVersion: 2019.4.25f1
-          license: UNITY_LICENSE_2019_4
-        - unityVersion: 2019.3.15f1
-          license: UNITY_LICENSE_2019_3
-        - unityVersion: 2021.1.4f1
-          feature: 'ECS'
-          license: UNITY_LICENSE_2021_1
-        # - unityVersion: 2018.4.31f1
-        #   license: UNITY_LICENSE_2018_4
-        #   externalPackage: 'None'
+        testMode: [editmode, playmode]
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/cache@v4
-      with:
-        path: VContainer/Library
-        key: Library-VContainer-${{ matrix.unityVersion }}-${{ matrix.feature }}
-        restore-keys: |
-          Library-VContainer-
-          Library-
-
-    - name: Add UniTask
-      if: matrix.feature == 'UniTask'
-      shell: bash
-      run: |
-        sed -i '2a "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",' ./VContainer/Packages/manifest.json
-
-    - name: Add Unity.Entities
-      if: matrix.feature == 'ECS'
-      shell: bash
-      run: |
-        sed -i '2a "com.unity.entities": "0.17.0-preview.41",' ./VContainer/Packages/manifest.json
-
-    - name: Enable CodeGen
-      if: matrix.feature == 'CodeGen'
-      shell: bash
-      run: |
-        sed -i '4a "VContainer.EnableCodeGen",' ./VContainer/Assets/VContainer/Tests/VContainer.Tests.asmdef
-  
-    - uses: game-ci/unity-test-runner@v2.0-alpha-4
-      env:
-        UNITY_LICENSE: ${{ secrets[matrix.license] }}
-      with:
-        projectPath: ./VContainer
-        unityVersion: ${{ matrix.unityVersion }}
-        # customParameters: -testSettingsFile ./testSettings.json
+      - uses: actions/checkout@v4
+      - uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: VContainer
+          unityVersion: 6000.0.76f1
+          testMode: ${{ matrix.testMode }}
+          artifactsPath: artifacts/${{ matrix.testMode }}
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-${{ matrix.testMode }}
+          path: artifacts/${{ matrix.testMode }}

@@ -5,10 +5,24 @@ title: Installation
 Here's how you can get started with using VContainer.
 
 :::note
-*VContainer requires Unity 2018.4 or later.*
+*This fork requires Unity 6. The test baseline is Unity 6000.0.76f1.*
 :::
 
-### Install via OpenUPM
+### Install this fork via UPM
+
+Add the following entry to the `dependencies` block in `Packages/manifest.json`:
+
+```json title="Packages/manifest.json"
+"jp.hadashikick.vcontainer": "https://github.com/BeyondR34CH/VContainer.git?path=VContainer/Assets/VContainer#beyondr34ch"
+```
+
+The package includes the source generator and its import metadata. Remove any manually installed VContainer generator DLL before upgrading; see [Source Generator](../optimization/source-generator.mdx).
+
+### Upstream installation
+
+The following options install the upstream package. They do not include this fork's patches or bundled generator.
+
+#### Install via OpenUPM
 
 VContainer is available on the [OpenUPM](https://openupm.com/packages/jp.hadashikick.vcontainer) package registry. This is the preferred method of installation, as you can easily receive updates as they're released.
 
@@ -37,7 +51,7 @@ If you don't want to use `openupm-cli` (or if you're hosting VContainer on an al
 }
 ```
 
-### Install via UPM (using Git URL)
+#### Install via UPM (using Git URL)
 
 Navigate to your project's `Packages` folder and open the `manifest.json` file. Then add this package somewhere in the `dependencies` block:
 
@@ -47,6 +61,6 @@ Navigate to your project's `Packages` folder and open the `manifest.json` file. 
 
 UPM should now install the package. This is useful if you're maintaining a fork of VContainer for your own project but don't want to set up a private registry.
 
-### Install manually (using .unitypackage)
+#### Install manually (using .unitypackage)
 
 Download the latest `.unitypackage` from the [releases](https://github.com/hadashiA/VContainer/releases) page and open it within your project. Install it as you would for any other package.

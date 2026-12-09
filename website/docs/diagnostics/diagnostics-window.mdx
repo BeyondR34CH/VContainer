@@ -29,7 +29,7 @@ It is recommended to enable this feature only during development.
 :::
 
 :::info
-The menu creates or migrates Settings to `Assets/VContainer/Resources/VContainerSettings.asset`. Loading uses the `VContainerSettings` Resources key; Preloaded Assets are no longer used. See [project root settings](../scoping/project-root-lifetimescope.mdx#migrating-existing-settings) for migration and conflict handling.
+Settings are loaded from `Assets/VContainer/Resources/VContainerSettings.asset` through the `VContainerSettings` Resources key. Configure this asset directly and leave it out of Preloaded Assets. See [project root settings](../scoping/project-root-lifetimescope.mdx#configuring-a-prefab-root) for configuration.
 :::
 
 ## DiagnosticsInfo

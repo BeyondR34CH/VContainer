@@ -11,7 +11,6 @@ namespace VContainer.Tests.Editor
 {
     public class VContainerSettingsEditorTest
     {
-        const string TestFolder = "Assets/VContainerSettingsEditorTests";
         UnityEngine.Object[] preloaded;
         UnityEngine.Object selection;
 
@@ -20,15 +19,13 @@ namespace VContainer.Tests.Editor
         {
             preloaded = null;
             if (AssetDatabase.FindAssets("t:VContainerSettings").Length != 0 ||
-                AssetDatabase.LoadMainAssetAtPath(VContainerSettings.AssetPath) != null ||
-                AssetDatabase.IsValidFolder(TestFolder))
+                AssetDatabase.LoadMainAssetAtPath(VContainerSettings.AssetPath) != null)
             {
-                Assert.Ignore("Settings migration tests require a project without existing settings or a migration test folder.");
+                Assert.Ignore("Settings creation tests require a project without existing settings.");
             }
             preloaded = PlayerSettings.GetPreloadedAssets();
             selection = Selection.activeObject;
             Selection.activeObject = null;
-            AssetDatabase.CreateFolder("Assets", "VContainerSettingsEditorTests");
         }
 
         [TearDown]
@@ -38,18 +35,9 @@ namespace VContainer.Tests.Editor
             {
                 return;
             }
-            PlayerSettings.SetPreloadedAssets(preloaded);
             Selection.activeObject = selection;
             AssetDatabase.DeleteAsset(VContainerSettings.AssetPath);
-            AssetDatabase.DeleteAsset(TestFolder);
             AssetDatabase.Refresh();
-        }
-
-        static VContainerSettings CreateSettings(string name)
-        {
-            var settings = ScriptableObject.CreateInstance<VContainerSettings>();
-            AssetDatabase.CreateAsset(settings, TestFolder + "/" + name + ".asset");
-            return settings;
         }
 
         [Test]
@@ -63,59 +51,17 @@ namespace VContainer.Tests.Editor
         }
 
         [Test]
-        public void MigrationPreservesGuidAndUnrelatedPreloadedAssets()
+        public void ExistingSettingsAreSelectedWithoutReplacingThem()
         {
-            var settings = CreateSettings("Legacy");
-            var guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(settings));
-            var marker = new TextAsset("keep");
-            AssetDatabase.CreateAsset(marker, TestFolder + "/Marker.asset");
-            PlayerSettings.SetPreloadedAssets(new UnityEngine.Object[] { marker, settings });
+            VContainerSettingsEditor.CreateAsset();
+            var settings = (VContainerSettings)Selection.activeObject;
+            settings.EnableDiagnostics = true;
+            Selection.activeObject = null;
 
             VContainerSettingsEditor.CreateAsset();
 
-            Assert.That(AssetDatabase.AssetPathToGUID(VContainerSettings.AssetPath), Is.EqualTo(guid));
-            Assert.That(AssetDatabase.GetAssetPath(settings), Is.EqualTo(VContainerSettings.AssetPath));
-            Assert.That(PlayerSettings.GetPreloadedAssets(), Is.EqualTo(new UnityEngine.Object[] { marker }));
-        }
-
-        [Test]
-        public void MultipleCandidatesRequireAnExplicitSelection()
-        {
-            var first = CreateSettings("First");
-            var second = CreateSettings("Second");
-            Assert.Throws<InvalidOperationException>(() => VContainerSettingsEditor.CreateAsset());
-            Selection.activeObject = second;
-
-            VContainerSettingsEditor.CreateAsset();
-
-            Assert.That(AssetDatabase.GetAssetPath(second), Is.EqualTo(VContainerSettings.AssetPath));
-            Assert.That(AssetDatabase.GetAssetPath(first), Is.EqualTo(TestFolder + "/First.asset"));
-        }
-
-        [Test]
-        public void AConflictingResourcesKeyCannotBeBypassedBySelection()
-        {
-            var selected = CreateSettings("Selected");
-            AssetDatabase.CreateFolder(TestFolder, "Resources");
-            var conflict = new TextAsset("conflict");
-            AssetDatabase.CreateAsset(conflict, TestFolder + "/Resources/VContainerSettings.asset");
-            Selection.activeObject = selected;
-
-            Assert.Throws<InvalidOperationException>(() => VContainerSettingsEditor.CreateAsset());
-
-            Assert.That(AssetDatabase.GetAssetPath(selected), Is.EqualTo(TestFolder + "/Selected.asset"));
-            Assert.Throws<InvalidOperationException>(() => new VContainerSettingsEditor().OnPreprocessBuild(null));
-        }
-
-        [Test]
-        public void AResourcesSubdirectoryDoesNotConflictWithTheSettingsKey()
-        {
-            AssetDatabase.CreateFolder(TestFolder, "Resources");
-            AssetDatabase.CreateFolder(TestFolder + "/Resources", "VContainerSettings");
-
-            VContainerSettingsEditor.CreateAsset();
-
-            Assert.DoesNotThrow(() => new VContainerSettingsEditor().OnPreprocessBuild(null));
+            Assert.That(Selection.activeObject, Is.SameAs(settings));
+            Assert.That(settings.EnableDiagnostics, Is.True);
         }
 
         [Test]
