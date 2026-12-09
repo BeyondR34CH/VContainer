@@ -202,9 +202,20 @@ namespace VContainer.Unity
             }
         }
 
-        public void Build() => Build(null, false);
+        public void Build()
+        {
+            Build(null, false);
+            AwakeWaitingChildren(this);
+        }
 
-        public void Build(LifetimeScope parent) => Build(parent, true);
+        public void Build(LifetimeScope parent)
+        {
+            Build(parent, true);
+            AwakeWaitingChildren(this);
+        }
+
+        // Settings awakens waiting children after the root is registered and activated.
+        internal void BuildRoot() => Build(null, true);
 
         void Build(LifetimeScope parent, bool explicitParent)
         {
@@ -308,8 +319,6 @@ namespace VContainer.Unity
                 InstallTo(builder);
                 builder.Build();
             }
-
-            AwakeWaitingChildren(this);
         }
 
         void SetContainer(IObjectResolver container)

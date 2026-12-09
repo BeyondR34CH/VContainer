@@ -42,6 +42,8 @@ If you want to destroy with `LifetimeScope`, make it a child transform of `Lifet
 
 If registration validation or a build callback fails, construction releases resources already owned by that build. A cleanup failure is reported together with the original build failure. Arbitrary side effects in user callbacks cannot be undone automatically.
 
+A `LifetimeScope` awakens children waiting for its type after its own construction succeeds. A waiting child's build failure propagates to the caller without rolling back the completed parent. The parent remains usable and retains ownership of children that have already built successfully.
+
 Disposal attempts every owned resource and every dispose callback, even when one fails. A single cleanup failure is rethrown; multiple failures are reported in an `AggregateException`. Repeated or reentrant disposal does not dispose the same resource again. A `LifetimeScope` still clears its container reference and destroys its GameObject if cleanup throws.
 
 Child cleanup failures do not skip other children or the parent's resources. If a child dispose callback disposes its parent, the parent waits for that child's cleanup to finish before releasing its own resources. This reentrant parent `Dispose` call returns before parent cleanup completes; cleanup resumes on the same call stack when the child finishes. Failures are reported by the outer disposal call.
