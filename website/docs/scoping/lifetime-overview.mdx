@@ -31,7 +31,7 @@ it has following behaviours:
   - If parent and child have the same registration, the child will create its own instance.
   - Disposing a scope disposes its created `IDisposable` instances.
 
-`RegisterInstance` borrows its instance by default. Use `InstanceOwnership.Container` to transfer disposal responsibility to the registering container, including when the instance is never resolved. See [Register instance](../registering/register-type#register-instance).
+`RegisterInstance` borrows its instance by default. Use `Ownership.Container` to transfer disposal responsibility to the registering container, including when the instance is never resolved. See [Register instance](../registering/register-type#register-instance).
 
 :::caution
 If the scene is alive and only `LifetimeScope` is destroyed, MonoBehaviours registered as `Lifetime.Scoped` are not automatically destroyed.

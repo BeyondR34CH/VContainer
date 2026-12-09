@@ -10,6 +10,17 @@ using VContainer.Unity;
 
 namespace VContainer.Tests.Unity
 {
+    public class ScopeApiTestScope : LifetimeScope
+    {
+        public int ConfigureCount { get; private set; }
+
+        protected override void Configure(IContainerBuilder builder)
+        {
+            ConfigureCount++;
+            builder.RegisterInstance("configured");
+        }
+    }
+
     [PrebuildSetup(typeof(VContainerSettingsTestSetup))]
     [PostBuildCleanup(typeof(VContainerSettingsTestSetup))]
     public class LifetimeScopeLifecycleTest
@@ -50,12 +61,86 @@ namespace VContainer.Tests.Unity
             scopes.Clear();
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GenericCreationCombinesScopeAndExternalConfiguration(bool useAction)
+        {
+            var instance = new object();
+            Action<IContainerBuilder> configuration = builder => builder.RegisterInstance(instance);
+            var scope = useAction
+                ? LifetimeScope.Create<ScopeApiTestScope>(configuration)
+                : LifetimeScope.Create<ScopeApiTestScope>(new ActionInstaller(configuration));
+            scopes.Add(scope);
+
+            Assert.That(scope.name, Is.EqualTo(nameof(ScopeApiTestScope)));
+            Assert.That(scope.ConfigureCount, Is.EqualTo(1));
+            Assert.That(scope.Container.Resolve<string>(), Is.EqualTo("configured"));
+            Assert.That(scope.Container.Resolve<object>(), Is.SameAs(instance));
+        }
+
+        [Test]
+        public void TypedChildrenUseTypeNamesUnlessANameIsSupplied()
+        {
+            var parent = LifetimeScope.Create<ScopeApiTestScope>("Named parent");
+            scopes.Add(parent);
+            var untypedRoot = LifetimeScope.Create("Untyped root");
+            scopes.Add(untypedRoot);
+            var child = parent.CreateChild<ScopeApiTestScope>();
+            var named = parent.CreateChild<ScopeApiTestScope>("Named child");
+            var untyped = parent.CreateChild("Untyped child");
+            var defaultUntyped = parent.CreateChild();
+
+            Assert.That(parent.name, Is.EqualTo("Named parent"));
+            Assert.That(untypedRoot.name, Is.EqualTo("Untyped root"));
+            Assert.That(untypedRoot.Container.Resolve<LifetimeScope>(), Is.SameAs(untypedRoot));
+            Assert.That(child.name, Is.EqualTo(nameof(ScopeApiTestScope)));
+            Assert.That(named.name, Is.EqualTo("Named child"));
+            Assert.That(untyped.name, Is.EqualTo("Untyped child"));
+            Assert.That(defaultUntyped.name, Is.EqualTo("LifetimeScope (Child)"));
+            Assert.That(child.Parent, Is.SameAs(parent));
+            Assert.That(named.Container.Resolve<string>(), Is.EqualTo("configured"));
+            Assert.That(untyped.Container.Resolve<string>(), Is.EqualTo("configured"));
+        }
+
+        [Test]
+        public void GenericCreationUsesCurrentParentWithoutChangingIt()
+        {
+            var parent = CreateUnbuilt();
+            parent.Build(null);
+            using (LifetimeScope.EnqueueParent(parent))
+            {
+                var typed = LifetimeScope.Create<ScopeApiTestScope>();
+                var child = typed.CreateChild<ScopeApiTestScope>();
+                var following = LifetimeScope.Create();
+
+                Assert.That(typed.Parent, Is.SameAs(parent));
+                Assert.That(child.Parent, Is.SameAs(typed));
+                Assert.That(following.Parent, Is.SameAs(parent));
+            }
+        }
+
+        [Test]
+        public void GenericCreationFailureDoesNotKeepAnOwnedInstance()
+        {
+            var resource = new Resource();
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("InvalidOperationException: typed build"));
+            var scope = LifetimeScope.Create<ScopeApiTestScope>(builder =>
+            {
+                builder.RegisterInstance(resource, Ownership.Container);
+                builder.RegisterBuildCallback(_ => throw new InvalidOperationException("typed build"));
+            });
+            scopes.Add(scope);
+
+            Assert.That(scope.Container, Is.Null);
+            Assert.That(resource.DisposeCount, Is.EqualTo(1));
+        }
+
         [UnityTest]
         public IEnumerator DisposeFailureStillClearsContainerAndDestroysGameObject()
         {
             var scope = CreateUnbuilt();
             var resource = new Resource(true);
-            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, InstanceOwnership.Container)))
+            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, Ownership.Container)))
                 scope.Build();
 
             Assert.Throws<InvalidOperationException>(() => scope.Dispose());
@@ -72,7 +157,7 @@ namespace VContainer.Tests.Unity
             var resource = new Resource();
             using (LifetimeScope.Enqueue(builder =>
             {
-                builder.RegisterInstance(resource, InstanceOwnership.Container);
+                builder.RegisterInstance(resource, Ownership.Container);
                 builder.RegisterBuildCallback(_ => throw new InvalidOperationException("build"));
             }))
                 Assert.Throws<InvalidOperationException>(() => scope.Build());
@@ -90,7 +175,7 @@ namespace VContainer.Tests.Unity
             var resource = new Resource();
             using (LifetimeScope.Enqueue(builder =>
             {
-                builder.RegisterInstance(resource, InstanceOwnership.Container);
+                builder.RegisterInstance(resource, Ownership.Container);
                 scope.DisposeCore();
             }))
                 Assert.Throws<ObjectDisposedException>(() => scope.Build());
@@ -113,7 +198,7 @@ namespace VContainer.Tests.Unity
         {
             var scope = CreateUnbuilt();
             var resource = new Resource();
-            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, InstanceOwnership.Container)))
+            using (LifetimeScope.Enqueue(builder => builder.RegisterInstance(resource, Ownership.Container)))
                 scope.Build();
             var container = scope.Container;
 
@@ -162,7 +247,7 @@ namespace VContainer.Tests.Unity
             var parent = CreateUnbuilt();
             parent.Build();
             var resource = new Resource();
-            var child = parent.CreateChild(b => b.RegisterInstance(resource, InstanceOwnership.Container));
+            var child = parent.CreateChild(b => b.RegisterInstance(resource, Ownership.Container));
             scopes.Add(child);
             child.transform.SetParent(null);
             var container = parent.Container;
@@ -185,7 +270,7 @@ namespace VContainer.Tests.Unity
             var parent = CreateUnbuilt();
             parent.Build();
             var resource = new Resource();
-            var child = parent.CreateChild(b => b.RegisterInstance(resource, InstanceOwnership.Container));
+            var child = parent.CreateChild(b => b.RegisterInstance(resource, Ownership.Container));
             scopes.Add(child);
             child.transform.SetParent(null);
 
@@ -203,7 +288,7 @@ namespace VContainer.Tests.Unity
             var parent = CreateUnbuilt();
             parent.Build();
             var resource = new Resource();
-            var child = parent.CreateChild(b => b.RegisterInstance(resource, InstanceOwnership.Container));
+            var child = parent.CreateChild(b => b.RegisterInstance(resource, Ownership.Container));
             scopes.Add(child);
 
             UnityEngine.Object.DestroyImmediate(child.gameObject);
@@ -220,9 +305,9 @@ namespace VContainer.Tests.Unity
             var parent = CreateUnbuilt();
             parent.Build();
             var firstResource = new Resource();
-            var first = parent.CreateChild(b => b.RegisterInstance(firstResource, InstanceOwnership.Container));
+            var first = parent.CreateChild(b => b.RegisterInstance(firstResource, Ownership.Container));
             var secondResource = new Resource(true);
-            var second = parent.CreateChild(b => b.RegisterInstance(secondResource, InstanceOwnership.Container));
+            var second = parent.CreateChild(b => b.RegisterInstance(secondResource, Ownership.Container));
             scopes.Add(first);
             scopes.Add(second);
             first.transform.SetParent(null);
@@ -266,7 +351,7 @@ namespace VContainer.Tests.Unity
             var resource = new Resource();
             using (LifetimeScope.Enqueue(b =>
             {
-                b.RegisterInstance(resource, InstanceOwnership.Container);
+                b.RegisterInstance(resource, Ownership.Container);
                 b.RegisterBuildCallback(_ => parent.DisposeCore());
             }))
             {
@@ -360,7 +445,7 @@ namespace VContainer.Tests.Unity
             });
             var child = parent.CreateChild(b =>
             {
-                b.RegisterInstance(resource, InstanceOwnership.Container);
+                b.RegisterInstance(resource, Ownership.Container);
                 b.RegisterDisposeCallback(_ => parent.Dispose());
             });
             scopes.Add(child);

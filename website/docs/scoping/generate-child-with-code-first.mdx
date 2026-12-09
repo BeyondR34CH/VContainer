@@ -4,6 +4,10 @@ title: Generate child scope with code first
 
 Child can also be generated from your C# code.
 
+Use `LifetimeScope.Create<LevelScope>()` when the scope's registrations belong in a `LifetimeScope` subclass but no prefab is needed. It uses normal parent lookup; use `currentScope.CreateChild<LevelScope>()` when the parent must be explicit. Both accept an `IInstaller` or a `builder => { ... }` callback for dependencies supplied by the caller.
+
+Generic creation uses the scope type's name unless a name is supplied. For a name without extra registrations, use `currentScope.CreateChild<LevelScope>("Level 1")` or `currentScope.CreateChild("Level 1")`.
+
 ```csharp
 class LevelLoader
 {
