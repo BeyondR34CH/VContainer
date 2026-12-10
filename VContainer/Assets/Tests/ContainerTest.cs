@@ -9,6 +9,85 @@ namespace VContainer.Tests
     [TestFixture]
     public class ContainerTest
     {
+        [InjectIgnore]
+        class CreatedService
+        {
+            public readonly I2 ConstructorDependency;
+            [Inject] public I2 MemberDependency { get; set; }
+
+            public CreatedService(I2 dependency) => ConstructorDependency = dependency;
+        }
+
+        [Test]
+        public void CreateInstanceInjectsFromCurrentScopeAndPreservesRegistrations()
+        {
+            var parentDependency = new NoDependencyServiceA();
+            var childDependency = new NoDependencyServiceB();
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance<I2>(parentDependency);
+            using (var root = builder.Build())
+            using (var child = root.CreateScope(b => b.RegisterInstance<I2>(childDependency)))
+            {
+                var first = root.CreateInstance<CreatedService>();
+                var second = (CreatedService)root.CreateInstance(typeof(CreatedService));
+                var third = child.CreateInstance<CreatedService>();
+                Assert.That(first, Is.Not.SameAs(second));
+                Assert.That(first.ConstructorDependency, Is.SameAs(parentDependency));
+                Assert.That(first.MemberDependency, Is.SameAs(parentDependency));
+                Assert.That(third.ConstructorDependency, Is.SameAs(childDependency));
+                Assert.That(third.MemberDependency, Is.SameAs(childDependency));
+                Assert.That(root.TryResolve<CreatedService>(out _), Is.False);
+
+                using (var registered = child.CreateScope(b => b.RegisterInstance(first)))
+                {
+                    Assert.That(registered.CreateInstance<CreatedService>(), Is.Not.SameAs(first));
+                    Assert.That(registered.Resolve<CreatedService>(), Is.SameAs(first));
+                }
+            }
+        }
+
+        struct ConstructedValue
+        {
+            public readonly I2 Dependency;
+            [Inject] public I2 MemberDependency { get; set; }
+
+            public ConstructedValue(I2 dependency)
+            {
+                Dependency = dependency;
+                MemberDependency = null;
+            }
+        }
+
+        [Test]
+        public void CreateInstanceSupportsValueTypes()
+        {
+            var dependency = new NoDependencyServiceA();
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance<I2>(dependency);
+            using (var container = builder.Build())
+            {
+                Assert.That(container.TryCreateInstance(out ConstructedValue value), Is.True);
+                Assert.That(value.Dependency, Is.SameAs(dependency));
+                Assert.That(value.MemberDependency, Is.SameAs(dependency));
+            }
+        }
+
+        [Test]
+        public void CreateInstanceReportsMissingDependency()
+        {
+            using (var container = new ContainerBuilder().Build())
+            {
+                var error = Assert.Throws<VContainerException>(() => container.CreateInstance<CreatedService>());
+                Assert.That(error.InvalidType, Is.EqualTo(typeof(I2)));
+                Assert.That(container.TryCreateInstance<CreatedService>(out var missing), Is.False);
+                Assert.That(missing, Is.Null);
+                Assert.That(container.TryCreateInstance(typeof(I2), out var invalid), Is.False);
+                Assert.That(invalid, Is.Null);
+                var fallback = new CreatedService(new NoDependencyServiceA());
+                Assert.That(container.CreateInstanceOrDefault(fallback), Is.SameAs(fallback));
+            }
+        }
+
         [Test]
         public void ResolveTransient()
         {
