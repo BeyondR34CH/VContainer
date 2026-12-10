@@ -60,15 +60,15 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
             .WithTrackingName(EmitStepName)
             .Collect();
 
-        var registerInvocationModels = context.SyntaxProvider
+        var invocationModels = context.SyntaxProvider
             .CreateSyntaxProvider(
-                static (node, _) => Analyzer.IsRegisterSyntaxCandidate(node),
-                static (ctx, cancellation) => TransformRegisterInvocation(ctx, cancellation))
+                static (node, _) => Analyzer.IsInvocationCandidate(node),
+                static (ctx, cancellation) => TransformInvocation(ctx, cancellation))
             .Combine(vcontainerReferenceValueProvider)
             .Where(static tuple => tuple.Right)
             .Select(static (tuple, _) => tuple.Left);
 
-        var registerInvocationSources = registerInvocationModels
+        var invocationSources = invocationModels
             .Select(static (models, _) =>
                 new EquatableArray<GeneratedSource>(models.Select(EmitToGeneratedSource).ToArray()))
             .WithTrackingName(EmitStepName)
@@ -77,7 +77,7 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
         // The final step consumes ONLY value-equatable data (no Compilation / SemanticModel / symbols),
         // so when nothing relevant changed the collected arrays compare equal and this is skipped.
         context.RegisterSourceOutput(
-            typeDeclarationSources.Combine(registerInvocationSources),
+            typeDeclarationSources.Combine(invocationSources),
             static (sourceProductionContext, tuple) =>
             {
                 var emitted = new HashSet<string>();
@@ -147,7 +147,7 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
         return InjectorModelBuilder.Build(typeMeta, references);
     }
 
-    static EquatableArray<InjectorModel> TransformRegisterInvocation(GeneratorSyntaxContext ctx, CancellationToken cancellation)
+    static EquatableArray<InjectorModel> TransformInvocation(GeneratorSyntaxContext ctx, CancellationToken cancellation)
     {
         var references = ReferenceSymbols.Create(ctx.SemanticModel.Compilation);
         if (references is null)
@@ -155,7 +155,7 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
             return EquatableArray<InjectorModel>.Empty;
         }
 
-        var candidate = new RegisterInvocationCandidate((InvocationExpressionSyntax)ctx.Node, ctx.SemanticModel);
+        var candidate = new InjectorInvocationCandidate((InvocationExpressionSyntax)ctx.Node, ctx.SemanticModel);
         var models = new List<InjectorModel>();
         foreach (var typeMeta in candidate.Analyze(references, cancellation))
         {

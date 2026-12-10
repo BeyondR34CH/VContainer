@@ -3,37 +3,35 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace VContainer.SourceGenerator;
 
 static class Analyzer
 {
-    public static bool IsRegisterSyntaxCandidate(SyntaxNode syntax)
+    public static bool IsInvocationCandidate(SyntaxNode syntax)
     {
-        if (syntax.IsKind(SyntaxKind.InvocationExpression))
+        if (syntax is not InvocationExpressionSyntax invocation)
+            return false;
+
+        var name = invocation.Expression switch
         {
-            if (syntax is InvocationExpressionSyntax
-                {
-                    Expression: MemberAccessExpressionSyntax
-                    {
-                        Expression: IdentifierNameSyntax
-                    } memberAccess
-                } invocation)
-            {
-                if (memberAccess.Name.Identifier.Text.StartsWith("Register"))
-                {
-                    return true;
-                }
-                if (memberAccess.Name is GenericNameSyntax &&
-                    memberAccess.Name.Identifier.Text == "Add" &&
-                    invocation.ArgumentList.Arguments.Count == 0)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
+            MemberAccessExpressionSyntax member => member.Name,
+            MemberBindingExpressionSyntax binding => binding.Name,
+            SimpleNameSyntax simple => simple,
+            _ => null,
+        };
+        if (IsCreateInstanceMethod(name?.Identifier.ValueText))
+            return true;
+
+        return invocation.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } access &&
+               (access.Name.Identifier.Text.StartsWith("Register") ||
+                access.Name is GenericNameSyntax && access.Name.Identifier.Text == "Add" &&
+                invocation.ArgumentList.Arguments.Count == 0);
     }
+
+    public static bool IsCreateInstanceMethod(string? name)
+        => name is "CreateInstance" or "TryCreateInstance" or "CreateInstanceOrDefault";
 
     public static TypeMeta? AnalyzeTypeSymbol(
         ITypeSymbol symbol,
@@ -100,13 +98,26 @@ readonly record struct TypeDeclarationCandidate(TypeDeclarationSyntax Syntax, Se
     }
 }
 
-readonly record struct RegisterInvocationCandidate(InvocationExpressionSyntax Syntax, SemanticModel SemanticModel)
+readonly record struct InjectorInvocationCandidate(InvocationExpressionSyntax Syntax, SemanticModel SemanticModel)
 {
     public IEnumerable<TypeMeta> Analyze(ReferenceSymbols referenceSymbols, CancellationToken cancellation = default)
     {
         var symbol = SemanticModel.GetSymbolInfo(Syntax).Symbol;
         if (symbol is IMethodSymbol methodSymbol)
         {
+            if (Analyzer.IsCreateInstanceMethod(methodSymbol.Name))
+            {
+                var target = GetCreateInstanceType(methodSymbol, cancellation)?.WithNullableAnnotation(NullableAnnotation.None);
+                // Runtime injector lookup starts in the target's assembly.
+                if (target is { TypeKind: TypeKind.Class } &&
+                    SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, SemanticModel.Compilation.Assembly) &&
+                    Analyzer.AnalyzeTypeSymbol(target, referenceSymbols, cancellation: cancellation) is { } typeMeta)
+                {
+                    yield return typeMeta;
+                }
+                yield break;
+            }
+
             var typeSymbol = methodSymbol.ReceiverType;
             if (SymbolEqualityComparer.Default.Equals(typeSymbol, referenceSymbols.ContainerBuilderInterface))
             {
@@ -148,5 +159,37 @@ readonly record struct RegisterInvocationCandidate(InvocationExpressionSyntax Sy
                 }
             }
         }
+    }
+
+    ITypeSymbol? GetCreateInstanceType(IMethodSymbol method, CancellationToken cancellation)
+    {
+        var compilation = SemanticModel.Compilation;
+        if (SymbolEqualityComparer.Default.Equals(method.ContainingType,
+                compilation.GetTypeByMetadataName("VContainer.IObjectResolverExtensions")))
+        {
+            if (method.Arity == 1)
+                return method.TypeArguments[0];
+        }
+        else
+        {
+            var resolver = compilation.GetTypeByMetadataName("VContainer.IObjectResolver");
+            var members = resolver?.GetMembers("CreateInstance");
+            if (members is not { Length: 1 })
+                return null;
+            var member = members.Value[0];
+            if (!SymbolEqualityComparer.Default.Equals(method, member) &&
+                !SymbolEqualityComparer.Default.Equals(method, method.ContainingType.FindImplementationForInterfaceMember(member)))
+                return null;
+        }
+
+        if (SemanticModel.GetOperation(Syntax, cancellation) is IInvocationOperation invocation)
+        {
+            foreach (var argument in invocation.Arguments)
+            {
+                if (argument.Value is ITypeOfOperation typeOf)
+                    return typeOf.TypeOperand;
+            }
+        }
+        return null;
     }
 }

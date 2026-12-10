@@ -22,6 +22,12 @@ namespace VContainer
         object Resolve(Type type, object key = null);
 
         /// <summary>
+        /// Create a new instance of a concrete type and inject its dependencies from this scope.
+        /// The caller owns the instance by default. Use Ownership.Container to dispose it with this scope.
+        /// </summary>
+        object CreateInstance(Type type, Ownership ownership = Ownership.External);
+
+        /// <summary>
         /// Try resolve from type with or without key
         /// </summary>
         /// <remarks>
@@ -127,6 +133,24 @@ namespace VContainer
                 return Resolve(registration);
             }
             throw new VContainerException(type, $"No such registration of type: {type}{(key == null ? string.Empty : $" with Key: {key}")}");
+        }
+
+        public object CreateInstance(Type type, Ownership ownership = Ownership.External)
+            => CreateInstance(type, ownership, this);
+
+        internal object CreateInstance(Type type, Ownership ownership, IObjectResolver resolver)
+        {
+            disposables.ThrowIfDisposed();
+            if (type.IsInterface || type.IsAbstract || type.ContainsGenericParameters)
+            {
+                throw new VContainerException(type, $"Cannot create an instance of type: {type}");
+            }
+            var instance = InjectorCache.GetOrBuild(type).CreateInstance(resolver, null);
+            if (ownership == Ownership.Container && instance is IDisposable disposable)
+            {
+                disposables.Add(disposable);
+            }
+            return instance;
         }
 
         public bool TryResolve(Type type, out object resolved, object key = null)
@@ -400,6 +424,9 @@ namespace VContainer
             }
             throw new VContainerException(type, $"No such registration of type: {type}{(key == null ? string.Empty : $" with Key: {key}")}");
         }
+
+        public object CreateInstance(Type type, Ownership ownership = Ownership.External)
+            => rootScope.CreateInstance(type, ownership, this);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryResolve(Type type, out object resolved, object key = null)

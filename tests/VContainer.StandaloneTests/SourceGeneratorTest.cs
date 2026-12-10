@@ -38,6 +38,37 @@ public class Registrations { public void Configure(IContainerBuilder builder) { 
             Assert.That(driver.GetRunResult().GeneratedTrees.Count(), Is.EqualTo(1));
         }
 
+        [TestCase("scope.CreateInstance<Service>()")]
+        [TestCase("scope.CreateInstance(ownership: Ownership.Container, type: typeof(Service))")]
+        [TestCase("((Container)scope).CreateInstance(typeof(Service))")]
+        [TestCase("scope.CreateScope()?.CreateInstance<Service>()")]
+        [TestCase("IObjectResolverExtensions.CreateInstance<Service>(scope)")]
+        [TestCase("scope.TryCreateInstance<Service>(out _)")]
+        [TestCase("scope.TryCreateInstance(out Service instance)")]
+        [TestCase("scope.TryCreateInstance(out Service? instance)")]
+        [TestCase("scope.TryCreateInstance(typeof(Service), out _)")]
+        [TestCase("scope.CreateInstanceOrDefault<Service>()")]
+        public void CreateInstanceCallGeneratesInjector(string expression)
+        {
+            var compilation = Compile(@"
+using VContainer;
+public class Service { public Service(int value) {} }
+public class Consumer { public object Create(IObjectResolver scope) => " + expression + "; }");
+            var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+            Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+            Assert.That(driver.GetRunResult().GeneratedTrees.Single().ToString(), Does.Contain("class ServiceGeneratedInjector"));
+        }
+
+        [Test]
+        public void UnrelatedCreateInstanceCallDoesNotGenerateInjector()
+        {
+            var driver = CreateDriver().RunGenerators(Compile(@"
+using VContainer;
+public class Service {}
+public class Consumer { public object Create() => System.Activator.CreateInstance<Service>(); }"));
+            Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty);
+        }
+
         [Test]
         public void InvalidConstructorReportsDiagnosticAtSource()
         {

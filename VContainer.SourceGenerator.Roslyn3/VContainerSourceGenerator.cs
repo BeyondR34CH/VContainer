@@ -38,11 +38,11 @@ public class VContainerSourceGenerator : ISourceGenerator
                     codeWriter.Clear();
                 }
             }
-            else if (workItem.RegisterInvocationSyntax is { } registerInvocationSyntax)
+            else if (workItem.InvocationSyntax is { } invocationSyntax)
             {
-                var semanticModel = context.Compilation.GetSemanticModel(registerInvocationSyntax.SyntaxTree);
-                var registerInvocationCandidate = new RegisterInvocationCandidate(registerInvocationSyntax, semanticModel);
-                var typeMetas = registerInvocationCandidate.Analyze(references);
+                var semanticModel = context.Compilation.GetSemanticModel(invocationSyntax.SyntaxTree);
+                var candidate = new InjectorInvocationCandidate(invocationSyntax, semanticModel);
+                var typeMetas = candidate.Analyze(references);
                 foreach (var typeMeta in typeMetas)
                 {
                     if (!generatedTypes.Add(typeMeta.Symbol)) continue;

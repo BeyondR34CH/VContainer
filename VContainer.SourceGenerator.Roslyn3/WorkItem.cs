@@ -5,15 +5,15 @@ namespace VContainer.SourceGenerator;
 class WorkItem
 {
     public TypeDeclarationSyntax? TypeDeclarationSyntax { get; }
-    public InvocationExpressionSyntax? RegisterInvocationSyntax { get; }
+    public InvocationExpressionSyntax? InvocationSyntax { get; }
 
     public WorkItem(TypeDeclarationSyntax typeDeclarationSyntax)
     {
         TypeDeclarationSyntax = typeDeclarationSyntax;
     }
 
-    public WorkItem(InvocationExpressionSyntax registerInvocationCandidate)
+    public WorkItem(InvocationExpressionSyntax invocationSyntax)
     {
-        RegisterInvocationSyntax = registerInvocationCandidate;
+        InvocationSyntax = invocationSyntax;
     }
 }

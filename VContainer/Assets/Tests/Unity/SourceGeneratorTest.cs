@@ -26,6 +26,20 @@ namespace VContainer.Tests.Unity
         }
 
         [Test]
+        public void PackagedGeneratorCreatesUnregisteredService()
+        {
+            var builder = new ContainerBuilder();
+            var dependency = new GeneratedDependency();
+            builder.RegisterInstance(dependency);
+            using (var container = builder.Build())
+            {
+                var service = container.CreateInstance<CreatedService>();
+                Assert.That(service.Dependency, Is.SameAs(dependency));
+                Assert.That(typeof(CreatedService).Assembly.GetType(typeof(CreatedService).FullName + "GeneratedInjector"), Is.Not.Null);
+            }
+        }
+
+        [Test]
         public void IgnoredTypesUseReflection()
         {
             var builder = new ContainerBuilder();
@@ -41,6 +55,13 @@ namespace VContainer.Tests.Unity
     }
 
     public class GeneratedDependency { }
+
+    public class CreatedService
+    {
+        public GeneratedDependency Dependency { get; }
+
+        public CreatedService(GeneratedDependency dependency) => Dependency = dependency;
+    }
 
     public class GeneratedService
     {

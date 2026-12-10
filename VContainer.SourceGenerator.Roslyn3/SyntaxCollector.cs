@@ -26,7 +26,7 @@ class SyntaxCollector : ISyntaxReceiver
         }
         else if (syntaxNode.IsKind(SyntaxKind.InvocationExpression))
         {
-            if (Analyzer.IsRegisterSyntaxCandidate(syntaxNode))
+            if (Analyzer.IsInvocationCandidate(syntaxNode))
             {
                 WorkItems.Add(new WorkItem((InvocationExpressionSyntax)syntaxNode));
             }

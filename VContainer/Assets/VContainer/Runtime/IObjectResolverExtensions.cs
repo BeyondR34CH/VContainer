@@ -10,6 +10,40 @@ namespace VContainer
         public static T Resolve<T>(this IObjectResolver resolver, object key = null) => (T)resolver.Resolve(typeof(T), key);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static T CreateInstance<T>(this IObjectResolver resolver, Ownership ownership = Ownership.External)
+            => (T)resolver.CreateInstance(typeof(T), ownership);
+
+        public static bool TryCreateInstance(this IObjectResolver resolver, Type type, out object instance, Ownership ownership = Ownership.External)
+        {
+            try
+            {
+                instance = resolver.CreateInstance(type, ownership);
+                return true;
+            }
+            catch (VContainerException)
+            {
+                instance = default;
+                return false;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool TryCreateInstance<T>(this IObjectResolver resolver, out T instance, Ownership ownership = Ownership.External)
+        {
+            if (resolver.TryCreateInstance(typeof(T), out var value, ownership))
+            {
+                instance = (T)value;
+                return true;
+            }
+            instance = default;
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static T CreateInstanceOrDefault<T>(this IObjectResolver resolver, T defaultValue = default, Ownership ownership = Ownership.External)
+            => resolver.TryCreateInstance(out T instance, ownership) ? instance : defaultValue;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool TryResolve<T>(this IObjectResolver resolver, out T resolved, object key = null)
         {
             if (resolver.TryResolve(typeof(T), out var r, key))

@@ -16,7 +16,9 @@ The package's analyzer is outside its runtime assembly folder. Unity makes it av
 
 ## Which classes are generated?
 
-Classes in assemblies referencing VContainer are candidates when they have an `[Inject]` member or appear as a type argument to a supported `Register*` call. For example:
+Classes in assemblies referencing VContainer are candidates when they have an `[Inject]` member or appear as a type argument to a supported `Register*` call. Calling `CreateInstance`, `TryCreateInstance`, or `CreateInstanceOrDefault` in the assembly that declares the target class also triggers generation when the target is a generic type argument or a `typeof(Service)` argument.
+
+For a type chosen at runtime, an `[Inject]` constructor or member on the class can trigger generation independently of the call site. For example:
 
 ```csharp
 public class Service

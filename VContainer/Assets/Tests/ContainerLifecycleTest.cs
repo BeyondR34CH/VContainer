@@ -82,6 +82,33 @@ namespace VContainer.Tests
         }
 
         [Test]
+        public void CreatedInstancesAreReleasedByTheirOwner()
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(new Action(() => { }), typeof(Action));
+            using (var root = builder.Build())
+            {
+                var parentOwned = root.CreateInstance<Resource>(Ownership.Container);
+                var child = root.CreateScope();
+                Assert.That(child.TryCreateInstance(typeof(Resource), out var instance, Ownership.Container), Is.True);
+                var childOwned = (Resource)instance;
+                var other = child.CreateInstanceOrDefault<Resource>(ownership: Ownership.Container);
+                using (var callerOwned = child.CreateInstance<Resource>())
+                {
+                    child.Dispose();
+                    child.Dispose();
+                    Assert.That(childOwned.DisposeCount, Is.EqualTo(1));
+                    Assert.That(other, Is.Not.SameAs(childOwned));
+                    Assert.That(other.DisposeCount, Is.EqualTo(1));
+                    Assert.That(callerOwned.DisposeCount, Is.Zero);
+                    Assert.That(parentOwned.DisposeCount, Is.Zero);
+                    root.Dispose();
+                    Assert.That(parentOwned.DisposeCount, Is.EqualTo(1));
+                }
+            }
+        }
+
+        [Test]
         public void ResourceCreatedInDisposeCallbackIsReleased()
         {
             var resource = new Resource();
@@ -339,6 +366,8 @@ namespace VContainer.Tests
 
             Assert.Throws<ObjectDisposedException>(() => container.Resolve<Resource>());
             Assert.Throws<ObjectDisposedException>(() => container.TryResolve<Resource>(out _));
+            Assert.Throws<ObjectDisposedException>(() => container.CreateInstance<Resource>());
+            Assert.Throws<ObjectDisposedException>(() => container.TryCreateInstance<Resource>(out _));
             Assert.Throws<ObjectDisposedException>(() => container.Resolve(registration));
             Assert.Throws<ObjectDisposedException>(() => container.TryGetRegistration(typeof(Resource), out _));
             Assert.Throws<ObjectDisposedException>(() => container.Inject(new Resource()));
