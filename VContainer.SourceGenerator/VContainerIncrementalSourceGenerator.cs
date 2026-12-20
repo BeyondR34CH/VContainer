@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace VContainer.SourceGenerator;
@@ -49,7 +48,7 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
         // string assembly) is served from cache and skipped entirely — not just the final AddSource.
         var typeDeclarationModels = context.SyntaxProvider
             .CreateSyntaxProvider(
-                static (node, _) => IsTypeDeclarationCandidate(node),
+                static (node, _) => Analyzer.IsTypeDeclarationCandidate(node),
                 static (ctx, cancellation) => TransformTypeDeclaration(ctx, cancellation))
             .Combine(vcontainerReferenceValueProvider)
             .Where(static tuple => tuple is { Right: true, Left: not null })
@@ -113,19 +112,6 @@ public class VContainerIncrementalSourceGenerator : IIncrementalGenerator
         {
             context.AddSource(generated.HintName, generated.Source);
         }
-    }
-
-    static bool IsTypeDeclarationCandidate(SyntaxNode node)
-    {
-        if (!node.IsKind(SyntaxKind.ClassDeclaration)) return false;
-        if (node is not ClassDeclarationSyntax syntax) return false;
-
-        if (syntax.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.AbstractKeyword) ||
-                                             modifier.IsKind(SyntaxKind.StaticKeyword)))
-        {
-            return false;
-        }
-        return true;
     }
 
     static InjectorModel? TransformTypeDeclaration(GeneratorSyntaxContext ctx, CancellationToken cancellation)

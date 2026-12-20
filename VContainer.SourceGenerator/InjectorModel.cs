@@ -24,6 +24,7 @@ namespace VContainer.SourceGenerator
         string symbolName,
         string injectorName,
         bool unsupportedNested,
+        bool isValueType,
         bool isAbstract,
         bool isGenerics,
         bool explicitInjectable,
@@ -46,6 +47,7 @@ namespace VContainer.SourceGenerator
 
         public string InjectorName { get; } = injectorName;
         public bool UnsupportedNested { get; } = unsupportedNested;
+        public bool IsValueType { get; } = isValueType;
         public bool IsAbstract { get; } = isAbstract;
         public bool IsGenerics { get; } = isGenerics;
         public bool ExplicitInjectable { get; } = explicitInjectable;
@@ -77,6 +79,7 @@ namespace VContainer.SourceGenerator
                    SymbolName == other.SymbolName &&
                    InjectorName == other.InjectorName &&
                    UnsupportedNested == other.UnsupportedNested &&
+                   IsValueType == other.IsValueType &&
                    IsAbstract == other.IsAbstract &&
                    IsGenerics == other.IsGenerics &&
                    ExplicitInjectable == other.ExplicitInjectable &&
@@ -294,7 +297,8 @@ namespace VContainer.SourceGenerator
                 ns.IsGlobalNamespace ? "" : ns.ToString(),
                 typeMeta.Symbol.Name,
                 typeMeta.GetInjectorName(),
-                typeMeta.Symbol.ContainingType != null && !typeMeta.CanGenerateNestedInjector(),
+                typeMeta.Symbol.ContainingType != null && !typeMeta.IsAccessibleNonGenericType(),
+                typeMeta.Symbol.IsValueType,
                 typeMeta.Symbol.IsAbstract,
                 typeMeta.IsGenerics,
                 typeMeta.ExplicitInjectable,

@@ -136,21 +136,28 @@ namespace VContainer
         }
 
         public object CreateInstance(Type type, Ownership ownership = Ownership.External)
-            => CreateInstance(type, ownership, this);
+            => CreateInstanceCore<object>(type, ownership, this);
 
-        internal object CreateInstance(Type type, Ownership ownership, IObjectResolver resolver)
+        internal T CreateInstanceCore<T>(Type type, Ownership ownership, IObjectResolver resolver)
         {
             disposables.ThrowIfDisposed();
             if (type.IsInterface || type.IsAbstract || type.ContainsGenericParameters)
             {
                 throw new VContainerException(type, $"Cannot create an instance of type: {type}");
             }
-            var instance = InjectorCache.GetOrBuild(type).CreateInstance(resolver, null);
+            var injector = InjectorCache.GetOrBuild(type);
+            if (typeof(T).IsValueType && injector is IInjector<T> typed &&
+                (ownership != Ownership.Container || !typeof(IDisposable).IsAssignableFrom(type)))
+            {
+                return typed.CreateInstanceTyped(resolver, null);
+            }
+
+            var instance = injector.CreateInstance(resolver, null);
             if (ownership == Ownership.Container && instance is IDisposable disposable)
             {
                 disposables.Add(disposable);
             }
-            return instance;
+            return (T)instance;
         }
 
         public bool TryResolve(Type type, out object resolved, object key = null)
@@ -426,7 +433,10 @@ namespace VContainer
         }
 
         public object CreateInstance(Type type, Ownership ownership = Ownership.External)
-            => rootScope.CreateInstance(type, ownership, this);
+            => rootScope.CreateInstanceCore<object>(type, ownership, this);
+
+        internal T CreateValue<T>(Ownership ownership)
+            => rootScope.CreateInstanceCore<T>(typeof(T), ownership, this);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryResolve(Type type, out object resolved, object key = null)

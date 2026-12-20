@@ -11,7 +11,16 @@ namespace VContainer
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T CreateInstance<T>(this IObjectResolver resolver, Ownership ownership = Ownership.External)
-            => (T)resolver.CreateInstance(typeof(T), ownership);
+        {
+            if (typeof(T).IsValueType)
+            {
+                if (resolver is Container root)
+                    return root.CreateValue<T>(ownership);
+                if (resolver is ScopedContainer scope)
+                    return scope.CreateInstanceCore<T>(typeof(T), ownership, scope);
+            }
+            return (T)resolver.CreateInstance(typeof(T), ownership);
+        }
 
         public static bool TryCreateInstance(this IObjectResolver resolver, Type type, out object instance, Ownership ownership = Ownership.External)
         {
@@ -30,13 +39,16 @@ namespace VContainer
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool TryCreateInstance<T>(this IObjectResolver resolver, out T instance, Ownership ownership = Ownership.External)
         {
-            if (resolver.TryCreateInstance(typeof(T), out var value, ownership))
+            try
             {
-                instance = (T)value;
+                instance = resolver.CreateInstance<T>(ownership);
                 return true;
             }
-            instance = default;
-            return false;
+            catch (VContainerException)
+            {
+                instance = default;
+                return false;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

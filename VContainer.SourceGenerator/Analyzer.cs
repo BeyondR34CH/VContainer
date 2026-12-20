@@ -10,6 +10,16 @@ namespace VContainer.SourceGenerator;
 
 static class Analyzer
 {
+    public static bool IsTypeDeclarationCandidate(SyntaxNode node)
+    {
+        if (node is StructDeclarationSyntax value)
+            return value.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
+
+        return node is ClassDeclarationSyntax type &&
+               !type.Modifiers.Any(SyntaxKind.AbstractKeyword) &&
+               !type.Modifiers.Any(SyntaxKind.StaticKeyword);
+    }
+
     public static bool IsInvocationCandidate(SyntaxNode syntax)
     {
         if (syntax is not InvocationExpressionSyntax invocation)
@@ -44,7 +54,13 @@ static class Analyzer
         {
             return null;
         }
-        if (typeSymbol.TypeKind is TypeKind.Interface or TypeKind.Struct or TypeKind.Enum)
+        if (typeSymbol.TypeKind is not (TypeKind.Class or TypeKind.Struct))
+        {
+            return null;
+        }
+        if (typeSymbol.TypeKind == TypeKind.Struct &&
+            (!typeSymbol.IsReadOnly || typeSymbol.IsRefLikeType || typeSymbol.IsGenericType ||
+             typeSymbol.AllInterfaces.Any(i => i.SpecialType == SpecialType.System_IDisposable)))
         {
             return null;
         }
@@ -53,8 +69,9 @@ static class Analyzer
             return null;
         }
 
-        // A nested injector must live in the assembly that declares the enclosing type.
-        if (typeSymbol.ContainingType != null && !typeSymbol.Locations.Any(location => location.IsInSource))
+        // InjectorCache looks in the target assembly.
+        if ((typeSymbol.ContainingType != null || typeSymbol.IsValueType) &&
+            !typeSymbol.Locations.Any(location => location.IsInSource))
             return null;
 
         var moduleName = typeSymbol.ContainingModule.Name;
@@ -88,7 +105,10 @@ static class Analyzer
             }
 
         }
-        return new TypeMeta(typeSymbol, referenceSymbols, syntax);
+        var meta = new TypeMeta(typeSymbol, referenceSymbols, syntax);
+        if (typeSymbol.TypeKind == TypeKind.Struct && !meta.CanGenerateValueInjector())
+            return null;
+        return meta;
     }
 }
 
@@ -114,7 +134,7 @@ readonly record struct InjectorInvocationCandidate(InvocationExpressionSyntax Sy
             {
                 var target = GetCreateInstanceType(methodSymbol, cancellation)?.WithNullableAnnotation(NullableAnnotation.None);
                 // Runtime injector lookup starts in the target's assembly.
-                if (target is { TypeKind: TypeKind.Class } &&
+                if (target is { TypeKind: TypeKind.Class or TypeKind.Struct } &&
                     SymbolEqualityComparer.Default.Equals(target.ContainingAssembly, SemanticModel.Compilation.Assembly) &&
                     Analyzer.AnalyzeTypeSymbol(target, referenceSymbols, cancellation: cancellation) is { } typeMeta)
                 {

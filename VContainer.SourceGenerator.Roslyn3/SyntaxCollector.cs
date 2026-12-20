@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,16 +12,9 @@ class SyntaxCollector : ISyntaxReceiver
 
     public void OnVisitSyntaxNode(SyntaxNode syntaxNode)
     {
-        if (syntaxNode.IsKind(SyntaxKind.ClassDeclaration))
+        if (Analyzer.IsTypeDeclarationCandidate(syntaxNode))
         {
-            if (syntaxNode is ClassDeclarationSyntax classDeclarationSyntax)
-            {
-                if (!classDeclarationSyntax.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.AbstractKeyword) ||
-                                                                      modifier.IsKind(SyntaxKind.StaticKeyword)))
-                {
-                    WorkItems.Add(new WorkItem(classDeclarationSyntax));
-                }
-            }
+            WorkItems.Add(new WorkItem((TypeDeclarationSyntax)syntaxNode));
         }
         else if (syntaxNode.IsKind(SyntaxKind.InvocationExpression))
         {
