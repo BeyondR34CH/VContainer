@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using VContainer.Diagnostics;
 using VContainer.Internal;
 #if VCONTAINER_PARALLEL_CONTAINER_BUILD
@@ -17,6 +18,7 @@ namespace VContainer
         RegistrationBuilder this[int index] { get; set; }
 
         T Register<T>(T registrationBuilder) where T : RegistrationBuilder;
+        void TrackDisposable(IDisposable disposable);
         void RegisterBuildCallback(Action<IObjectResolver> container);
         bool Exists(Type type, bool includeInterfaceTypes = false, bool findParentScopes = false);
     }
@@ -89,6 +91,8 @@ namespace VContainer
         }
 
         readonly List<RegistrationBuilder> registrationBuilders = new List<RegistrationBuilder>();
+        List<(int RegistrationIndex, IDisposable Instance)> trackedDisposables;
+        int buildStarted;
         Action<IObjectResolver> buildCallback;
         DiagnosticsCollector diagnostics;
 
@@ -98,6 +102,25 @@ namespace VContainer
             registrationBuilders.Add(registrationBuilder);
             Diagnostics?.TraceRegister(new RegisterInfo(registrationBuilder));
             return registrationBuilder;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void TrackDisposable(IDisposable disposable)
+        {
+            if (disposable == null)
+            {
+                throw new ArgumentNullException(nameof(disposable));
+            }
+            if (Volatile.Read(ref buildStarted) != 0)
+            {
+                throw new InvalidOperationException("TrackDisposable must be called before the first build.");
+            }
+
+            if (trackedDisposables == null)
+            {
+                trackedDisposables = new List<(int, IDisposable)>();
+            }
+            trackedDisposables.Add((registrationBuilders.Count, disposable));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -173,8 +196,30 @@ namespace VContainer
         {
             var visited = new HashSet<RegistrationBuilder>();
             List<Exception> exceptions = null;
-            foreach (var registration in registrationBuilders)
+            var firstBuild = Interlocked.Exchange(ref buildStarted, 1) == 0;
+            if (!firstBuild && trackedDisposables != null)
             {
+                exceptions = new List<Exception>
+                {
+                    new InvalidOperationException("A builder with tracked disposables can only be built once.")
+                };
+            }
+
+            // Preserve declaration order across TrackDisposable and owning instance registrations.
+            var trackedCount = firstBuild ? trackedDisposables?.Count ?? 0 : 0;
+            var next = 0;
+            for (var i = 0; i <= registrationBuilders.Count; i++)
+            {
+                while (next < trackedCount && trackedDisposables[next].RegistrationIndex == i)
+                {
+                    ownedInstances.Add(trackedDisposables[next++].Instance);
+                }
+                if (i == registrationBuilders.Count)
+                {
+                    break;
+                }
+
+                var registration = registrationBuilders[i];
                 if (!(registration is InstanceRegistrationBuilder instanceRegistration) || !visited.Add(registration))
                 {
                     continue;
@@ -197,6 +242,10 @@ namespace VContainer
                     }
                     exceptions.Add(exception);
                 }
+            }
+            if (firstBuild)
+            {
+                trackedDisposables?.Clear();
             }
             if (exceptions?.Count == 1)
             {

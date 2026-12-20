@@ -203,6 +203,22 @@ Multiple service aliases within one container share the same disposal responsibi
 
 A factory registered with [Register(...)](./register-using-delegate) remains lazy. An unused factory is not invoked just to obtain something to dispose. Use owning instance registration when the object already exists and must be disposed even without resolution.
 
+## Track a disposable instance
+
+Use `TrackDisposable` to dispose an instance with the container without registering it.
+
+```csharp
+builder.TrackDisposable(handle);
+builder.TrackDisposable(factory);
+builder.RegisterInstance(factory.Create());
+```
+
+Only the instance returned by `factory.Create()` is registered. The container disposes `factory` before `handle`.
+
+Tracked instances and instances registered with `Ownership.Container` are disposed in reverse declaration order. The same instance is disposed only once per container.
+
+Call `TrackDisposable` before the first `Build`. As with [Register instance](#register-instance), ownership starts when `Build` begins. If the build fails, VContainer disposes the tracked instances. If you never call `Build`, dispose them yourself. A builder with tracked instances can only be built once.
+
 ## Register instance as interface
 
 Use `As*` declarations.
