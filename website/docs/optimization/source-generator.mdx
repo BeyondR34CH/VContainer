@@ -35,15 +35,32 @@ public class Service
 
 VContainer resolves the class through the generated injector using the same registration and resolution API. Generated injectors are marked `[Preserve]` for managed code stripping.
 
-Nested classes can use generated injection when the class and every enclosing type are non-generic and accessible from the same assembly. For example, an `internal sealed` factory can live inside a public class without marking the outer class `partial`.
+The generator supports nested classes when the class and all enclosing types are non-generic and accessible from the same assembly. The enclosing types do not need to be `partial`.
 
-Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes, such as inaccessible nested classes or generic types and inaccessible injection members, also use reflection. Diagnostics explain unsupported members; invalid declarations such as multiple `[Inject]` constructors are compilation errors. Reflective targets still need the usual preservation of members used at runtime.
+Use `[InjectIgnore]` on a type to keep reflection injection. VContainer also falls back to reflection for generic types, inaccessible nested classes and inaccessible injection members. Diagnostics explain unsupported members. Multiple `[Inject]` constructors are a compilation error. Preserve members used by reflection when enabling managed code stripping.
 
 ## Readonly struct factories
 
-The built-in containers use `IInjector<T>.CreateInstanceTyped` for eligible `readonly struct` factories. Call `scope.CreateInstance<Factory>()`, `TryCreateInstance<Factory>` or `CreateInstanceOrDefault<Factory>` to receive the value directly. A call in the declaring assembly or an `[Inject]` constructor can trigger generation. The factory and its enclosing types must be accessible from the assembly and non-generic.
+Use constructor injection with a `readonly struct` to create a factory without boxing the result.
 
-Use an explicit, accessible constructor and constructor injection only. Mutable structs, ref structs, disposable structs and structs with injectable members retain the existing reflection path. The overload accepting a `Type` returns `object` and boxes the result. Dependency resolution and first-use setup can still allocate.
+```csharp
+public readonly struct Factory
+{
+    public Dependency Dependency { get; }
+
+    [Inject]
+    public Factory(Dependency dependency)
+    {
+        Dependency = dependency;
+    }
+}
+```
+
+The factory and its enclosing types must be non-generic and accessible from the same assembly. Declare an accessible constructor explicitly. As with classes, a creation call in the declaring assembly can trigger generation without `[Inject]`.
+
+With a generated injector, the built-in containers avoid boxing the result of `CreateInstance<Factory>()`, `TryCreateInstance(out Factory factory)` and `CreateInstanceOrDefault<Factory>()`. The overload `CreateInstance(typeof(Factory))` returns `object` and boxes the result. Initial setup and dependency resolution can still allocate.
+
+The generator skips mutable structs, `ref struct` types, structs implementing `IDisposable` and structs with injectable members.
 
 ## Maintaining the packaged DLL
 

@@ -15,9 +15,13 @@ namespace VContainer
             if (typeof(T).IsValueType)
             {
                 if (resolver is Container root)
+                {
                     return root.CreateValue<T>(ownership);
+                }
                 if (resolver is ScopedContainer scope)
+                {
                     return scope.CreateInstanceCore<T>(typeof(T), ownership, scope);
+                }
             }
             return (T)resolver.CreateInstance(typeof(T), ownership);
         }
