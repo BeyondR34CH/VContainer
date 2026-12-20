@@ -13,7 +13,17 @@ namespace VContainer.Internal
             return Injectors.GetOrAdd(type, key =>
             {
                 // SourceGenerator
-                var generatedType = key.Assembly.GetType($"{key.FullName}GeneratedInjector", false);
+                var name = key.FullName;
+                if (key.IsNested && !key.IsGenericType && name != null)
+                {
+                    var start = name.LastIndexOf('.') + 1;
+                    name = name.Substring(0, start) + InjectorName.ForNestedType(name.Substring(start));
+                }
+                else
+                {
+                    name += "GeneratedInjector";
+                }
+                var generatedType = key.Assembly.GetType(name, false);
                 if (generatedType != null)
                 {
                     return (IInjector)Activator.CreateInstance(generatedType);

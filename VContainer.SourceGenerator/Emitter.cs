@@ -10,7 +10,7 @@ static class Emitter
         CodeWriter codeWriter,
         List<DiagnosticInfo> diagnostics)
     {
-        if (model.IsNested)
+        if (model.UnsupportedNested)
         {
             if (model.ExplicitInjectable)
             {
@@ -49,15 +49,8 @@ static class Emitter
             codeWriter.BeginBlock();
         }
 
-        var typeName = model.TypeName
-            .Replace("global::", "")
-            .Replace("<", "_")
-            .Replace(">", "_");
-
-        var generateTypeName = $"{typeName}GeneratedInjector";
-
         codeWriter.AppendLine("[global::VContainer.Preserve]");
-        using (codeWriter.BeginBlockScope($"class {generateTypeName} : global::VContainer.IInjector"))
+        using (codeWriter.BeginBlockScope($"class {model.InjectorName} : global::VContainer.IInjector"))
         {
             codeWriter.AppendLine();
             if (!TryEmitCreateInstanceMethod(model, codeWriter, diagnostics))

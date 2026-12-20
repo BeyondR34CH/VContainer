@@ -60,11 +60,7 @@ public class VContainerSourceGenerator : ISourceGenerator
         var model = InjectorModelBuilder.Build(typeMeta, referenceSymbols);
         if (Emitter.TryEmitGeneratedInjector(model, codeWriter, diagnostics))
         {
-            var fullType = typeMeta.FullTypeName
-                .Replace("global::", "")
-                .Replace("<", "_")
-                .Replace(">", "_");
-            context.AddSource($"{fullType}GeneratedInjector.g.cs", codeWriter.ToString());
+            context.AddSource(model.HintName, codeWriter.ToString());
         }
         foreach (var diagnostic in diagnostics)
         {

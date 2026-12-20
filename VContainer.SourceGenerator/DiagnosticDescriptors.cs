@@ -40,8 +40,8 @@ namespace VContainer.SourceGenerator
 
         public static readonly DiagnosticDescriptor NestedNotSupported = new(
             id: "VCON0005",
-            title: "Nested type is not support to code generation.",
-            messageFormat: "The injectable object '{0}' is a nested type. It cannot support code generation ",
+            title: "Nested type is inaccessible or generic",
+            messageFormat: "Nested type '{0}' and its enclosing types must be accessible from the assembly and non-generic",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);

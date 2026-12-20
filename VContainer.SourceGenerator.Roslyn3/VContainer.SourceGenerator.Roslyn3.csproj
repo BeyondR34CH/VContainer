@@ -13,6 +13,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="../VContainer/Assets/VContainer/Runtime/Internal/InjectorName.cs" Link="InjectorName.cs" />
         <Compile Include="../VContainer.SourceGenerator/**/*.cs"
                  Exclude="**/obj/**;**/VContainerIncrementalSourceGenerator.cs;**/Shims/**" />
     </ItemGroup>

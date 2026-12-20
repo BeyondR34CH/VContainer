@@ -35,7 +35,9 @@ public class Service
 
 VContainer resolves the class through the generated injector using the same registration and resolution API. Generated injectors are marked `[Preserve]` for managed code stripping.
 
-Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes, such as nested or generic types and inaccessible injection members, also use reflection. Diagnostics explain unsupported members; invalid declarations such as multiple `[Inject]` constructors are compilation errors. Reflective targets still need the usual preservation of members used at runtime.
+Nested classes can use generated injection when the class and every enclosing type are non-generic and accessible from the same assembly. For example, an `internal sealed` factory can live inside a public class without marking the outer class `partial`.
+
+Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes, such as inaccessible nested classes or generic types and inaccessible injection members, also use reflection. Diagnostics explain unsupported members; invalid declarations such as multiple `[Inject]` constructors are compilation errors. Reflective targets still need the usual preservation of members used at runtime.
 
 ## Maintaining the packaged DLL
 
