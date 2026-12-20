@@ -6,6 +6,25 @@ namespace VContainer.Tests.Unity
 {
     public class SourceGeneratorTest
     {
+        internal sealed class Factory
+        {
+            internal Factory(IObjectResolver scope) => Scope = scope;
+            public IObjectResolver Scope { get; }
+        }
+
+        [Test]
+        public void PackagedGeneratorCreatesNestedFactory()
+        {
+            using (var root = new ContainerBuilder().Build())
+            using (var child = root.CreateScope())
+            {
+                var factory = child.CreateInstance<Factory>();
+                Assert.That(factory.Scope, Is.SameAs(child));
+                Assert.That(Internal.InjectorCache.GetOrBuild(typeof(Factory)).GetType().Assembly,
+                    Is.SameAs(typeof(Factory).Assembly));
+            }
+        }
+
         [Test]
         public void PackagedGeneratorInjectsRegisteredTypes()
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -51,6 +52,10 @@ static class Analyzer
         {
             return null;
         }
+
+        // A nested injector must live in the assembly that declares the enclosing type.
+        if (typeSymbol.ContainingType != null && !typeSymbol.Locations.Any(location => location.IsInSource))
+            return null;
 
         var moduleName = typeSymbol.ContainingModule.Name;
         if (moduleName is "VContainer" or "VContainer.Standalone" ||

@@ -22,7 +22,8 @@ namespace VContainer.SourceGenerator
         string fullTypeName,
         string ns,
         string symbolName,
-        bool isNested,
+        string injectorName,
+        bool unsupportedNested,
         bool isAbstract,
         bool isGenerics,
         bool explicitInjectable,
@@ -43,7 +44,8 @@ namespace VContainer.SourceGenerator
         public string Namespace { get; } = ns;
         public string SymbolName { get; } = symbolName;
 
-        public bool IsNested { get; } = isNested;
+        public string InjectorName { get; } = injectorName;
+        public bool UnsupportedNested { get; } = unsupportedNested;
         public bool IsAbstract { get; } = isAbstract;
         public bool IsGenerics { get; } = isGenerics;
         public bool ExplicitInjectable { get; } = explicitInjectable;
@@ -61,10 +63,9 @@ namespace VContainer.SourceGenerator
 
         public LocationInfo? Location { get; } = location;
 
-        public string HintName => FullTypeName
-            .Replace("global::", "")
-            .Replace("<", "_")
-            .Replace(">", "_") + "GeneratedInjector.g.cs";
+        public string HintName => UnsupportedNested || IsGenerics
+            ? FullTypeName
+            : (Namespace.Length == 0 ? "" : Namespace + ".") + InjectorName + ".g.cs";
 
         public bool Equals(InjectorModel? other)
         {
@@ -74,7 +75,8 @@ namespace VContainer.SourceGenerator
                    FullTypeName == other.FullTypeName &&
                    Namespace == other.Namespace &&
                    SymbolName == other.SymbolName &&
-                   IsNested == other.IsNested &&
+                   InjectorName == other.InjectorName &&
+                   UnsupportedNested == other.UnsupportedNested &&
                    IsAbstract == other.IsAbstract &&
                    IsGenerics == other.IsGenerics &&
                    ExplicitInjectable == other.ExplicitInjectable &&
@@ -287,11 +289,12 @@ namespace VContainer.SourceGenerator
                                    typeMeta.InheritsFrom(references.UnityEngineComponent);
 
             return new InjectorModel(
-                typeMeta.TypeName,
+                typeMeta.Symbol.ContainingType == null ? typeMeta.TypeName : typeMeta.FullTypeName,
                 typeMeta.FullTypeName,
                 ns.IsGlobalNamespace ? "" : ns.ToString(),
                 typeMeta.Symbol.Name,
-                typeMeta.IsNested(),
+                typeMeta.GetInjectorName(),
+                typeMeta.Symbol.ContainingType != null && !typeMeta.CanGenerateNestedInjector(),
                 typeMeta.Symbol.IsAbstract,
                 typeMeta.IsGenerics,
                 typeMeta.ExplicitInjectable,

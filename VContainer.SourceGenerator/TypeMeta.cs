@@ -114,8 +114,30 @@ class TypeMeta
             .ToArray();
     }
 
-    public bool IsNested()
+    public bool CanGenerateNestedInjector()
     {
-        return Symbol.ContainingType != null;
+        for (var type = Symbol; type != null; type = type.ContainingType)
+        {
+            if (type.Arity != 0 || !type.CanBeCallFromInternal() || type.MetadataName != type.Name)
+                return false;
+
+            // Roslyn 3.x does not expose IsFileLocal.
+            if (type.DeclaringSyntaxReferences.Any(reference =>
+                    reference.GetSyntax() is TypeDeclarationSyntax declaration &&
+                    declaration.Modifiers.Any(token => token.Text == "file")))
+                return false;
+        }
+        return true;
+    }
+
+    public string GetInjectorName()
+    {
+        if (Symbol.ContainingType == null)
+            return Symbol.Name + "GeneratedInjector";
+
+        var names = new Stack<string>();
+        for (var type = Symbol; type != null; type = type.ContainingType)
+            names.Push(type.Name);
+        return global::VContainer.Internal.InjectorName.ForNestedType(string.Join("+", names));
     }
 }

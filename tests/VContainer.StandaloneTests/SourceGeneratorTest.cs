@@ -82,6 +82,42 @@ public class Service { [Inject] public Service() {} [Inject] public Service(int 
             Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty);
         }
 
+        internal sealed class Factory
+        {
+            internal Factory(IObjectResolver scope) => Scope = scope;
+            public IObjectResolver Scope { get; }
+        }
+
+        [Test]
+        public void NestedFactoryUsesGeneratedInjectorInCurrentScope()
+        {
+            using var root = new ContainerBuilder().Build();
+            using var child = root.CreateScope();
+            var factory = child.CreateInstance<Factory>();
+            Assert.That(factory.Scope, Is.SameAs(child));
+            Assert.That(Internal.InjectorCache.GetOrBuild(typeof(Factory)).GetType().Assembly,
+                Is.SameAs(typeof(Factory).Assembly));
+        }
+
+        [Test]
+        public void NestedNamesRemainDistinctAndCompile()
+        {
+            var compilation = Compile(@"
+using VContainer;
+public class A_B { public class C { [Inject] public C() {} } }
+public class A { public class B_C { [Inject] public int Value; } public class B { internal class C {} } }
+public class A_B_C { [Inject] public A_B_C() {} }
+public class Consumer { public void Configure(IContainerBuilder builder) { builder.Register<A.B.C>(Lifetime.Singleton); } }");
+            var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+            Assert.That(diagnostics, Is.Empty);
+            Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+            Assert.That(driver.GetRunResult().GeneratedTrees.Count(), Is.EqualTo(4));
+        }
+
+        [TestCase("class Outer { private class Inner { [Inject] public Inner() {} } }", "VCON0005")]
+        [TestCase("class Outer { private class Hidden { public class Inner { [Inject] public Inner() {} } } }", "VCON0005")]
+        [TestCase("class Outer<T> { public class Inner { [Inject] public Inner() {} } }", "VCON0005")]
+        [TestCase("class Outer { public class Inner { [Inject] private Inner() {} } }", "VCON0006")]
         [TestCase("[InjectIgnore] public class Service { [Inject] public Service() {} }", null)]
         [TestCase("public class Service { [Inject] private int value; }", "VCON0007")]
         public void UnsupportedTypeRetainsReflectionFallback(string declaration, string diagnosticId)
