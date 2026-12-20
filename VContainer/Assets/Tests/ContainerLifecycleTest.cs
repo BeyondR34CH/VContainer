@@ -167,6 +167,90 @@ namespace VContainer.Tests
         }
 
         [Test]
+        public void TrackedResourceIsOwnedWithoutRegistration()
+        {
+            var resource = new Resource();
+            var builder = new ContainerBuilder();
+            builder.TrackDisposable(resource);
+            builder.TrackDisposable(resource);
+            Assert.That(builder.Count, Is.Zero);
+            Assert.That(builder.Exists(typeof(Resource)), Is.False);
+            using (var root = builder.Build())
+            {
+                Assert.That(root.TryResolve<Resource>(out _), Is.False);
+                Assert.That(root.TryResolve<IDisposable>(out _), Is.False);
+                Assert.That(resource.DisposeCount, Is.Zero);
+            }
+            Assert.That(resource.DisposeCount, Is.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TrackedChildResourcesFollowReverseDeclarationOrder(bool disposeChild)
+        {
+            var order = new List<int>();
+            var shared = new Resource(() => order.Add(2));
+            var root = new ContainerBuilder().Build();
+            var child = root.CreateScope(builder =>
+            {
+                builder.TrackDisposable(new Resource(() => order.Add(1)));
+                builder.RegisterInstance(shared, Ownership.Container);
+                builder.TrackDisposable(new Resource(() => order.Add(3)));
+                builder.TrackDisposable(shared);
+            });
+            if (disposeChild) child.Dispose();
+            root.Dispose();
+            child.Dispose();
+            Assert.That(order, Is.EqualTo(new[] { 3, 2, 1 }));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TrackedResourcesRollBackOnBuildFailure(bool failInCallback)
+        {
+            var resource = new Resource();
+            var builder = new ContainerBuilder();
+            if (failInCallback)
+                builder.RegisterBuildCallback(_ => throw new InvalidOperationException("callback"));
+            else
+                builder.Register(new FailingRegistration());
+            builder.TrackDisposable(resource);
+
+            Assert.Throws<InvalidOperationException>(() => builder.Build());
+            Assert.Throws<InvalidOperationException>(() => builder.Build());
+            Assert.That(resource.DisposeCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TrackingRequiresAResourceBeforeBuildStarts()
+        {
+            var builder = new ContainerBuilder();
+            var resource = new Resource();
+            Assert.Throws<ArgumentNullException>(() => builder.TrackDisposable(null));
+            builder.RegisterBuildCallback(_ => builder.TrackDisposable(resource));
+            Assert.Throws<InvalidOperationException>(() => builder.Build());
+            Assert.That(resource.DisposeCount, Is.Zero);
+            resource.Dispose();
+        }
+
+        [Test]
+        public void RebuildingDoesNotTakeTrackedResourcesFromTheFirstOwner()
+        {
+            var builder = new ContainerBuilder();
+            var tracked = new Resource();
+            var fresh = new Resource();
+            builder.TrackDisposable(tracked);
+            using (builder.Build())
+            {
+                builder.RegisterInstance(fresh, Ownership.Container);
+                Assert.Throws<InvalidOperationException>(() => builder.Build());
+                Assert.That(fresh.DisposeCount, Is.EqualTo(1));
+                Assert.That(tracked.DisposeCount, Is.Zero);
+            }
+            Assert.That(tracked.DisposeCount, Is.EqualTo(1));
+        }
+
+        [Test]
         public void RegistrationWithoutBuildDoesNotTakeOwnership()
         {
             var resource = new Resource();
