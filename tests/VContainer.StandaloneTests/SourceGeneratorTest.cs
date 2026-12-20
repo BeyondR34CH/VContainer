@@ -99,6 +99,54 @@ public class Service { [Inject] public Service() {} [Inject] public Service(int 
                 Is.SameAs(typeof(Factory).Assembly));
         }
 
+        internal readonly struct ValueFactory
+        {
+            public readonly IObjectResolver Scope;
+            public ValueFactory(IObjectResolver scope) => Scope = scope;
+        }
+
+        [Test]
+        public void GenericFactoryCreationDoesNotBoxResults()
+        {
+            using var root = new ContainerBuilder().Build();
+            using var child = root.CreateScope();
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 10000; i++)
+                {
+                    if (root.CreateInstance<ValueFactory>().Scope != root ||
+                        !child.TryCreateInstance<ValueFactory>(out var value) || value.Scope != child ||
+                        child.CreateInstanceOrDefault<ValueFactory>().Scope != child)
+                        Assert.Fail("Wrong factory scope");
+                }
+                var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (pass != 0)
+                    Assert.That(allocated, Is.Zero);
+            }
+        }
+
+        [Test]
+        public void RegisteredDelegateDoesNotGenerateConstructor()
+        {
+            var compilation = Compile(@"
+using VContainer;
+public delegate void OnDisposed();
+public class Consumer { public void Configure(IContainerBuilder builder) { builder.RegisterInstance<OnDisposed>(() => {}); } }");
+            var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+            Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+            Assert.That(driver.GetRunResult().GeneratedTrees, Is.Empty);
+        }
+
+        [Test]
+        public void AttributedReadonlyStructGeneratesWithoutCallSite()
+        {
+            var compilation = Compile("using VContainer; public readonly struct Factory { [Inject] public Factory(int value) {} }");
+            var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+            Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+            Assert.That(driver.GetRunResult().GeneratedTrees.Single().ToString(), Does.Contain("IInjector<Factory>"));
+        }
+
         [Test]
         public void NestedNamesRemainDistinctAndCompile()
         {
@@ -119,6 +167,12 @@ public class Consumer { public void Configure(IContainerBuilder builder) { build
         [TestCase("class Outer<T> { public class Inner { [Inject] public Inner() {} } }", "VCON0005")]
         [TestCase("class Outer { public class Inner { [Inject] private Inner() {} } }", "VCON0006")]
         [TestCase("[InjectIgnore] public class Service { [Inject] public Service() {} }", null)]
+        [TestCase("public struct Factory { [Inject] public Factory(int value) {} }", null)]
+        [TestCase("public readonly ref struct Factory { [Inject] public Factory(int value) {} }", null)]
+        [TestCase("public readonly struct Factory { [Inject] public Factory(ref int value) {} }", null)]
+        [TestCase("public readonly struct Factory<T> { [Inject] public Factory(T value) {} }", null)]
+        [TestCase("public readonly struct Factory { [Inject] public Factory(int value) {} [Inject] public void Start() {} }", null)]
+        [TestCase("[InjectIgnore] public readonly struct Factory { [Inject] public Factory(int value) {} }", null)]
         [TestCase("public class Service { [Inject] private int value; }", "VCON0007")]
         public void UnsupportedTypeRetainsReflectionFallback(string declaration, string diagnosticId)
         {
@@ -129,6 +183,19 @@ public class Consumer { public void Configure(IContainerBuilder builder) { build
             {
                 Assert.That(diagnostics.Select(d => d.Id), Does.Contain(diagnosticId));
             }
+        }
+
+        [Test]
+        public void ChangingClassToReadonlyStructRegeneratesTypedInjector()
+        {
+            const string source = "using VContainer; public class Service { [Inject] public Service(int value) {} }";
+            var compilation = Compile(source);
+            var driver = CreateDriver().RunGenerators(compilation);
+            var updated = CSharpSyntaxTree.ParseText(source.Replace("class", "readonly struct"));
+            compilation = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(), updated);
+            driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+            Assert.That(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+            Assert.That(driver.GetRunResult().GeneratedTrees.Single().ToString(), Does.Contain("IInjector<Service>"));
         }
 
         [Test]

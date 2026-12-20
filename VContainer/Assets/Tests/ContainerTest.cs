@@ -46,6 +46,64 @@ namespace VContainer.Tests
             }
         }
 
+        internal readonly struct ValueFactory
+        {
+            public readonly IObjectResolver Scope;
+            public readonly I2 Dependency;
+
+            internal ValueFactory(IObjectResolver scope, I2 dependency)
+            {
+                Scope = scope;
+                Dependency = dependency;
+            }
+        }
+
+        [Test]
+        public void ReadonlyFactoryUsesCurrentScopeAndPreservesFailureSemantics()
+        {
+            using (var root = new ContainerBuilder().Build())
+            {
+                var dependency = new NoDependencyServiceA();
+                var child = root.CreateScope(b => b.RegisterInstance<I2>(dependency));
+                var factory = child.CreateInstance<ValueFactory>();
+                Assert.That(InjectorCache.GetOrBuild(typeof(ValueFactory)), Is.InstanceOf<IInjector<ValueFactory>>());
+                Assert.That(factory.Scope, Is.SameAs(child));
+                Assert.That(factory.Dependency, Is.SameAs(dependency));
+                Assert.That(child.TryCreateInstance<ValueFactory>(out var other, Ownership.Container), Is.True);
+                Assert.That(other.Scope, Is.SameAs(child));
+                Assert.That(((ValueFactory)child.CreateInstance(typeof(ValueFactory))).Dependency, Is.SameAs(dependency));
+                Assert.That(root.TryCreateInstance<ValueFactory>(out var missing), Is.False);
+                Assert.That(missing.Scope, Is.Null);
+                Assert.That(root.CreateInstanceOrDefault(factory).Scope, Is.SameAs(child));
+                Assert.Throws<VContainerException>(() => root.CreateInstance<ValueFactory>());
+                child.Dispose();
+                Assert.Throws<ObjectDisposedException>(() => child.TryCreateInstance<ValueFactory>(out _));
+            }
+        }
+
+        internal readonly struct DisposableValue : IDisposable
+        {
+            readonly Action onDisposed;
+            public DisposableValue(Action onDisposed) => this.onDisposed = onDisposed;
+            public void Dispose() => onDisposed();
+        }
+
+        [Test]
+        public void DisposableValuesRetainReflectionAndOwnership()
+        {
+            var count = 0;
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance<Action>(() => count++);
+            using (var root = builder.Build())
+            {
+                root.CreateInstance<DisposableValue>();
+                root.CreateInstance<DisposableValue>(Ownership.Container);
+                Assert.That(InjectorCache.GetOrBuild(typeof(DisposableValue)), Is.Not.InstanceOf<IInjector<DisposableValue>>());
+                Assert.That(count, Is.Zero);
+            }
+            Assert.That(count, Is.EqualTo(1));
+        }
+
         struct ConstructedValue
         {
             public readonly I2 Dependency;

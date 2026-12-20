@@ -114,7 +114,20 @@ class TypeMeta
             .ToArray();
     }
 
-    public bool CanGenerateNestedInjector()
+    public bool CanGenerateValueInjector()
+    {
+        // Inject(object) would mutate a boxed copy. Only construct values with explicit constructors.
+        if (ExplicitConstructors.Count == 0 || InjectFields.Count != 0 ||
+            InjectProperties.Count != 0 || InjectMethods.Count != 0 ||
+            (syntax != null && !ExplicitInjectable))
+            return false;
+
+        return IsAccessibleNonGenericType() && !ExplicitConstructors.Any(ctor =>
+            ctor.Parameters.Any(p => p.RefKind is RefKind.Ref or RefKind.Out ||
+                                     p.Type.IsRefLikeType || p.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer));
+    }
+
+    public bool IsAccessibleNonGenericType()
     {
         for (var type = Symbol; type != null; type = type.ContainingType)
         {

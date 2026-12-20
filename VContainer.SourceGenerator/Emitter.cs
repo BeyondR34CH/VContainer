@@ -50,7 +50,8 @@ static class Emitter
         }
 
         codeWriter.AppendLine("[global::VContainer.Preserve]");
-        using (codeWriter.BeginBlockScope($"class {model.InjectorName} : global::VContainer.IInjector"))
+        var typeArgument = model.IsValueType ? $"<{model.TypeName}>" : "";
+        using (codeWriter.BeginBlockScope($"class {model.InjectorName} : global::VContainer.IInjector{typeArgument}"))
         {
             codeWriter.AppendLine();
             if (!TryEmitCreateInstanceMethod(model, codeWriter, diagnostics))
@@ -270,7 +271,14 @@ static class Emitter
             return false;
         }
 
-        using (codeWriter.BeginBlockScope("public object CreateInstance(global::VContainer.IObjectResolver resolver, global::System.Collections.Generic.IReadOnlyList<global::VContainer.IInjectParameter> parameters)"))
+        const string arguments = "(global::VContainer.IObjectResolver resolver, global::System.Collections.Generic.IReadOnlyList<global::VContainer.IInjectParameter> parameters)";
+        if (model.IsValueType)
+        {
+            codeWriter.AppendLine($"public object CreateInstance{arguments} => CreateInstanceTyped(resolver, parameters);");
+            codeWriter.AppendLine();
+        }
+        var method = model.IsValueType ? $"{model.TypeName} CreateInstanceTyped" : "object CreateInstance";
+        using (codeWriter.BeginBlockScope($"public {method}{arguments}"))
         {
             // Handle Unity components - they shouldn't be instantiated with 'new'
             if (model.IsUnityComponent)
@@ -303,7 +311,8 @@ static class Emitter
                 codeWriter.AppendLine(");");
             }
 
-            codeWriter.AppendLine("Inject(__instance, resolver, parameters);");
+            if (!model.IsValueType)
+                codeWriter.AppendLine("Inject(__instance, resolver, parameters);");
             codeWriter.AppendLine("return __instance;");
         }
         return true;

@@ -39,6 +39,12 @@ Nested classes can use generated injection when the class and every enclosing ty
 
 Use `[InjectIgnore]` on a type to keep reflection injection. Unsupported shapes, such as inaccessible nested classes or generic types and inaccessible injection members, also use reflection. Diagnostics explain unsupported members; invalid declarations such as multiple `[Inject]` constructors are compilation errors. Reflective targets still need the usual preservation of members used at runtime.
 
+## Readonly struct factories
+
+The built-in containers use `IInjector<T>.CreateInstanceTyped` for eligible `readonly struct` factories. Call `scope.CreateInstance<Factory>()`, `TryCreateInstance<Factory>` or `CreateInstanceOrDefault<Factory>` to receive the value directly. A call in the declaring assembly or an `[Inject]` constructor can trigger generation. The factory and its enclosing types must be accessible from the assembly and non-generic.
+
+Use an explicit, accessible constructor and constructor injection only. Mutable structs, ref structs, disposable structs and structs with injectable members retain the existing reflection path. The overload accepting a `Type` returns `object` and boxes the result. Dependency resolution and first-use setup can still allocate.
+
 ## Maintaining the packaged DLL
 
 Run from the repository root with a .NET SDK that supports the project:
