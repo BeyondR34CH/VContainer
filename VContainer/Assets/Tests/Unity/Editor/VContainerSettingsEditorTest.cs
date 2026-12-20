@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -11,8 +13,11 @@ namespace VContainer.Tests.Editor
 {
     public class VContainerSettingsEditorTest
     {
+        const string ResourcesPath = "Assets/VContainer/Resources";
+
         UnityEngine.Object[] preloaded;
         UnityEngine.Object selection;
+        bool resourcesExisted;
 
         [SetUp]
         public void SetUp()
@@ -24,6 +29,7 @@ namespace VContainer.Tests.Editor
                 Assert.Ignore("Settings creation tests require a project without existing settings.");
             }
             preloaded = PlayerSettings.GetPreloadedAssets();
+            resourcesExisted = Directory.Exists(ResourcesPath);
             selection = Selection.activeObject;
             Selection.activeObject = null;
         }
@@ -37,6 +43,11 @@ namespace VContainer.Tests.Editor
             }
             Selection.activeObject = selection;
             AssetDatabase.DeleteAsset(VContainerSettings.AssetPath);
+            if (!resourcesExisted && Directory.Exists(ResourcesPath) &&
+                !Directory.EnumerateFileSystemEntries(ResourcesPath).Any())
+            {
+                AssetDatabase.DeleteAsset(ResourcesPath);
+            }
             AssetDatabase.Refresh();
         }
 
